@@ -37,6 +37,19 @@ MEDIA_SUFFIX = {
     "image/vnd.microsoft.icon": ".ico",
 }
 MAX_ASSET_BYTES = 5 * 1024 * 1024
+REPO_ROOT = Path(__file__).resolve().parents[1]
+LOCAL_LOGOS = REPO_ROOT / "app" / "board_logos"
+LOCAL_MEDIA = REPO_ROOT / "app" / "board_media"
+LOGO_SUFFIX_MEDIA = {
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".avif": "image/avif",
+    ".gif": "image/gif",
+    ".ico": "image/x-icon",
+}
 
 
 class SnapshotError(RuntimeError):
@@ -130,8 +143,32 @@ def fetch_bytes(url: str, timeout: int) -> tuple[bytes, str]:
     return payload, media
 
 
+def _local_asset(ref: str) -> tuple[bytes, str] | None:
+    if ref.startswith("/api/assets/logo?"):
+        domain = _query_value(ref, "domain")
+        for suffix, media in LOGO_SUFFIX_MEDIA.items():
+            path = LOCAL_LOGOS / f"{domain}{suffix}"
+            if path.is_file():
+                return path.read_bytes(), media
+        return None
+
+    source = _query_value(ref, "url")
+    digest = hashlib.sha256(source.encode("utf-8")).hexdigest()
+    image = LOCAL_MEDIA / f"{digest}.img"
+    media_file = LOCAL_MEDIA / f"{digest}.type"
+    if not image.is_file() or not media_file.is_file():
+        return None
+    return image.read_bytes(), _media_type(media_file.read_text(encoding="ascii").strip())
+
+
 def mirror_asset(ref: str, base: str, site: Path, timeout: int) -> tuple[str, str]:
-    payload, media = fetch_bytes(base + ref, timeout)
+    try:
+        payload, media = fetch_bytes(base + ref, timeout)
+    except SnapshotError:
+        local = _local_asset(ref)
+        if local is None:
+            raise
+        payload, media = local
     suffix = MEDIA_SUFFIX[media]
     if ref.startswith("/api/assets/logo?"):
         domain = _query_value(ref, "domain")

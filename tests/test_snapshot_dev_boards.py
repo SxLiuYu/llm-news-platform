@@ -4,11 +4,13 @@ import hashlib
 import json
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import pytest
 
 from scripts.snapshot_dev_boards import (
     SnapshotError,
+    mirror_asset,
     normalize_asset_ref,
     patch_bundled_board_assets,
     snapshot_boards,
@@ -70,6 +72,29 @@ def test_snapshot_boards_rewrites_assets(tmp_path: Path, monkeypatch: pytest.Mon
     assert (tmp_path / "assets/board-logos/github.com.svg").is_file()
     assert (tmp_path / "assets/board-logos/huggingface.co.svg").is_file()
     assert (tmp_path / f"assets/board-media/{digest}.png").read_bytes() == b"image"
+
+
+def test_mirror_asset_falls_back_to_packaged_media(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = "https://recentfunding.com/logo/e/example"
+    digest = hashlib.sha256(source.encode("utf-8")).hexdigest()
+    media_dir = tmp_path / "board-media"
+    media_dir.mkdir()
+    (media_dir / f"{digest}.img").write_bytes(b"packaged-image")
+    (media_dir / f"{digest}.type").write_text("image/webp", encoding="ascii")
+    monkeypatch.setattr("scripts.snapshot_dev_boards.LOCAL_MEDIA", media_dir)
+
+    def fail_fetch(url: str, timeout: int) -> tuple[bytes, str]:
+        raise SnapshotError("network unavailable")
+
+    monkeypatch.setattr("scripts.snapshot_dev_boards.fetch_bytes", fail_fetch)
+    ref = f"/api/assets/image?url={quote(source, safe='')}"
+    relative, kind = mirror_asset(ref, "https://dev.example", tmp_path, timeout=1)
+
+    assert kind == "image"
+    assert relative == f"assets/board-media/{digest}.webp"
+    assert (tmp_path / relative).read_bytes() == b"packaged-image"
 
 
 def test_patch_bundled_board_assets_replaces_literal_marks(tmp_path: Path) -> None:

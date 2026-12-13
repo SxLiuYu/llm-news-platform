@@ -21,8 +21,9 @@ htmlcov/
 # Built workbench output (regenerate with `make web-app`)
 site/*
 !site/README.md
-# board snapshots are copied from app/board_snapshots by web/scripts/sync-boards.mjs
+# board snapshots and marks are copied by web/scripts/sync-boards.mjs
 web/public/data/boards/
+web/public/assets/board-logos/
 
 # OS / editor
 .DS_Store

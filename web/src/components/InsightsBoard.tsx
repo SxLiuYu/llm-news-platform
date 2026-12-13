@@ -184,6 +184,11 @@ const STATIC_BOARDS: Record<string, string> = {
   "/api/products": "products",
   "/api/hardware": "hardware",
 };
+const BOARD_LOGOS = {
+  aa: "assets/board-logos/artificialanalysis.ai.png",
+  github: "assets/board-logos/github.com.svg",
+  huggingFace: "assets/board-logos/huggingface.co.svg",
+};
 
 async function loadBoard<T>(url: string, signal: AbortSignal): Promise<T> {
   try {
@@ -530,7 +535,7 @@ function ModelsPage({
           href={root?.sourceUrl}
           logo={
             <HeadLogo
-              src="/api/assets/logo?domain=artificialanalysis.ai"
+              src={BOARD_LOGOS.aa}
               label="AA"
             />
           }
@@ -616,7 +621,7 @@ function ModelsPage({
           note={`SWE-bench 与 HLE 模型评测 · 数据更新 ${dateText(benchmark?.updatedAt)}`}
           href={benchmark?.sourceUrl}
           logo={
-            <HeadLogo src="/api/assets/logo?domain=huggingface.co" label="HF" />
+            <HeadLogo src={BOARD_LOGOS.huggingFace} label="HF" />
           }
         />
         <div className="industry-control is-compact">
@@ -707,7 +712,7 @@ function EcosystemPage({
           note={`开源仓库热度榜 · 数据更新 ${dateText(industry.github?.updatedAt)}`}
           href="https://github.com/trending"
           logo={
-            <HeadLogo src="/api/assets/logo?domain=github.com" label="GH" />
+            <HeadLogo src={BOARD_LOGOS.github} label="GH" />
           }
         />
         <div className="industry-control">
@@ -733,9 +738,9 @@ function EcosystemPage({
                   src={
                     repo.avatarSrc ||
                     repo.logoSrc ||
-                    "/api/assets/logo?domain=github.com"
+                    BOARD_LOGOS.github
                   }
-                  fallbackSrc="/api/assets/logo?domain=github.com"
+                  fallbackSrc={BOARD_LOGOS.github}
                   label={repo.name.split("/")[0]}
                 />
                 <a href={repo.url} {...EXT}>
@@ -768,7 +773,7 @@ function EcosystemPage({
           note={`模型、空间与数据集热榜 · 数据更新 ${dateText(industry.hfNew?.updatedAt)}`}
           href="https://huggingface.co/"
           logo={
-            <HeadLogo src="/api/assets/logo?domain=huggingface.co" label="HF" />
+            <HeadLogo src={BOARD_LOGOS.huggingFace} label="HF" />
           }
         />
         <div className="industry-control">
@@ -804,9 +809,9 @@ function EcosystemPage({
                   src={
                     item.logoSrc ||
                     item.avatarSrc ||
-                    "/api/assets/logo?domain=huggingface.co"
+                    BOARD_LOGOS.huggingFace
                   }
-                  fallbackSrc="/api/assets/logo?domain=huggingface.co"
+                  fallbackSrc={BOARD_LOGOS.huggingFace}
                   label={item.emoji || item.owner}
                 />
                 <a href={item.url} {...EXT}>

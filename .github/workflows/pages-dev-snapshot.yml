@@ -28,6 +28,7 @@ jobs:
     env:
       DEV_SITE: https://discovery-one-dev.modelbest.co
     steps:
+      - uses: actions/checkout@v4
       - name: Download the dev workbench
         run: |
           set -euo pipefail
@@ -56,6 +57,8 @@ jobs:
           print(f"mirrored {len(files)} files")
           PY
           test -s site/index.html
+      - name: Snapshot live boards and assets
+        run: python3 scripts/snapshot_dev_boards.py --base "$DEV_SITE" --site site
       - name: Bake reader views per story
         run: |
           python3 - <<'PY'

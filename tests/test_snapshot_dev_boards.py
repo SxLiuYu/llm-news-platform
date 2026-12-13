@@ -7,7 +7,12 @@ from typing import Any
 
 import pytest
 
-from scripts.snapshot_dev_boards import SnapshotError, normalize_asset_ref, snapshot_boards
+from scripts.snapshot_dev_boards import (
+    SnapshotError,
+    normalize_asset_ref,
+    patch_bundled_board_assets,
+    snapshot_boards,
+)
 
 
 def test_snapshot_boards_rewrites_assets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -65,6 +70,25 @@ def test_snapshot_boards_rewrites_assets(tmp_path: Path, monkeypatch: pytest.Mon
     assert (tmp_path / "assets/board-logos/github.com.svg").is_file()
     assert (tmp_path / "assets/board-logos/huggingface.co.svg").is_file()
     assert (tmp_path / f"assets/board-media/{digest}.png").read_bytes() == b"image"
+
+
+def test_patch_bundled_board_assets_replaces_literal_marks(tmp_path: Path) -> None:
+    bundle = tmp_path / "assets" / "app.js"
+    bundle.parent.mkdir(parents=True)
+    bundle.write_text(
+        'const a="/api/assets/logo?domain=github.com";'
+        'const b="/api/assets/logo?domain=github.com";',
+        encoding="utf-8",
+    )
+    patched_files, replacements = patch_bundled_board_assets(
+        tmp_path,
+        {"/api/assets/logo?domain=github.com": "assets/board-logos/github.com.svg"},
+    )
+    assert (patched_files, replacements) == (1, 2)
+    assert bundle.read_text(encoding="utf-8") == (
+        'const a="assets/board-logos/github.com.svg";'
+        'const b="assets/board-logos/github.com.svg";'
+    )
 
 
 def test_normalize_asset_ref_rejects_unsafe_logo_domain() -> None:

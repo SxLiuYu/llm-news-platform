@@ -146,6 +146,31 @@ def mirror_asset(ref: str, base: str, site: Path, timeout: int) -> tuple[str, st
     return relative.as_posix(), "logo" if ref.startswith("/api/assets/logo?") else "image"
 
 
+def patch_bundled_board_assets(site: Path, paths: dict[str, str]) -> tuple[int, int]:
+    """Replace literal dev API asset URLs in the downloaded JavaScript bundles."""
+
+    patched_files = 0
+    replacements = 0
+    for path in site.rglob("*.js"):
+        if not path.is_file():
+            continue
+        try:
+            source = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        patched = source
+        # Longest references first so a prefixed URL cannot match a shorter one.
+        for ref, relative in sorted(paths.items(), key=lambda item: len(item[0]), reverse=True):
+            count = patched.count(ref)
+            if count:
+                patched = patched.replace(ref, relative)
+                replacements += count
+        if patched != source:
+            path.write_text(patched, encoding="utf-8")
+            patched_files += 1
+    return patched_files, replacements
+
+
 def snapshot_boards(base: str, site: Path, *, workers: int = 12, timeout: int = 180) -> None:
     base = base.rstrip("/")
     payloads = {name: fetch_json(base, path, timeout) for name, path in BOARD_ENDPOINTS}
@@ -170,6 +195,8 @@ def snapshot_boards(base: str, site: Path, *, workers: int = 12, timeout: int = 
             counts[kind] += 1
             total_bytes += (site / relative).stat().st_size
 
+    patched_files, patched_refs = patch_bundled_board_assets(site, paths)
+
     board_dir = site / "data" / "boards"
     board_dir.mkdir(parents=True, exist_ok=True)
     for name, payload in payloads.items():
@@ -181,7 +208,8 @@ def snapshot_boards(base: str, site: Path, *, workers: int = 12, timeout: int = 
 
     print(
         f"snapshotted {len(payloads)} boards; mirrored "
-        f"{counts['logo']} logos and {counts['image']} images ({total_bytes} bytes)"
+        f"{counts['logo']} logos and {counts['image']} images ({total_bytes} bytes); "
+        f"patched {patched_files} bundles ({patched_refs} asset refs)"
     )
 
 

@@ -12,6 +12,9 @@ name: pages-dev-snapshot
 # independent; this workflow is manual-only.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 permissions:
   contents: read

@@ -12,9 +12,6 @@ name: pages-dev-snapshot
 # independent; this workflow is manual-only.
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
 
 permissions:
   contents: read
@@ -93,8 +90,8 @@ jobs:
 
           for rid, view in stored.items():
               (out / f"{rid}.json").write_text(
-                  json.dumps({"id": rid, "view": view}, ensure_ascii=False), encoding="utf-8"
-              )
+              json.dumps({"id": rid, "view": view}, ensure_ascii=False), encoding="utf-8"
+            )
 
           def fetch(rid):
               if rid in stored:
@@ -107,8 +104,8 @@ jobs:
               if not payload.get("view"):
                   return 0
               (out / f"{rid}.json").write_text(
-                  json.dumps(payload, ensure_ascii=False), encoding="utf-8"
-              )
+              json.dumps(payload, ensure_ascii=False), encoding="utf-8"
+            )
               return 1
 
           with ThreadPoolExecutor(max_workers=8) as pool:
@@ -178,8 +175,8 @@ jobs:
               # a few per platform keep an instant switch from looking empty
               core.update(a["id"] for a in items[:3])
               (feeds / f"{cat}.json").write_text(
-                  json.dumps(items, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
-              )
+              json.dumps(items, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+            )
           snapshot["articles"] = [a for a in snapshot.get("articles", []) if a.get("id") in core]
           snapshot["partial"] = True
 

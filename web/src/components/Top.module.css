@@ -109,3 +109,12 @@
   left: 7px;
   top: 7px;
 }
+/* the word beside the toggle; placed and faded by the layout engine */
+.toggleHint {
+  position: absolute;
+  font-size: 12px;
+  line-height: 14px;
+  color: var(--ink-sub);
+  white-space: nowrap;
+  pointer-events: none;
+}

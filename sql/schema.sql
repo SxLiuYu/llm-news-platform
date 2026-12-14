@@ -173,3 +173,13 @@ CREATE TABLE IF NOT EXISTS delivery_logs (
   detail TEXT,
   created_at BIGINT NOT NULL
 );
+
+-- 对战试用场: one row per reader verdict, aggregated on the local vote board.
+CREATE TABLE IF NOT EXISTS arena_votes (
+  vote_id VARCHAR(64) PRIMARY KEY,
+  prompt TEXT NOT NULL,
+  model_x VARCHAR(128) NOT NULL,
+  model_y VARCHAR(128) NOT NULL,
+  winner VARCHAR(16) NOT NULL,
+  created_at BIGINT NOT NULL
+);

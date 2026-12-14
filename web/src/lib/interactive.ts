@@ -1,9 +1,12 @@
 /**
  * The app's sidebar, driven by the pointer: click the toggle to collapse it into the rail; hover rows and the rail's
- * rings for tooltips; click any row or nested roll to move the pill; the timers count down and the rings fill in real
- * time. The card stretches to the window's height, so the queue and the call to action are anchored to its bottom.
+ * rings for tooltips; click any row to move the pill; the timers count down and the rings fill in real time. The card
+ * stretches to the window's height, so the queue and the call to action are anchored to its bottom.
+ *
+ * The menu is a flat list (APP_NAV): every row opens one board, and the tools sit under the content boards. The
+ * scripted demo (?demo) has its own engine and its own NAV with folds; nothing here serves it.
  */
-import { INSIGHTS_GAP, NAV, QUEUE } from "../content";
+import { APP_NAV, QUEUE, type NavRow } from "../content";
 import { clamp, eIO, eQ, lerp, mmss } from "./math";
 import { PAL } from "./palette";
 import { W_OPEN_APP, W_RAIL } from "./timeline";
@@ -25,14 +28,13 @@ const fade = (e: El, o: number) => {
   e.style.visibility = o < 0.01 ? "hidden" : "visible";
 };
 
-type Spot = { kind: "nav" | "chsub" | "ins"; i: number };
 type Rect = { x: number; y: number; w: number; h: number };
 
-/** the app's rows carry their own y (the scripted demo keeps the original values) */
-const navOpen = (i: number) => NAV[i].appY?.open ?? NAV[i].yOpen;
-const navRail = (i: number) => NAV[i].appY?.rail ?? NAV[i].yRail;
-
-export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }) {
+export function createInteractive(
+  stage: HTMLElement,
+  opts: { reduced: boolean; rows?: NavRow[] },
+) {
+  const nav = opts.rows ?? APP_NAV;
   const q = <T extends El = HTMLElement>(part: string, root: Element = stage) =>
     root.querySelector<T>(`[data-part="${part}"]`)!;
   const qa = <T extends El = HTMLElement>(part: string) => [...stage.querySelectorAll<T>(`[data-part="${part}"]`)];
@@ -43,13 +45,14 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
   const hello = q("hello");
   const toggle = q("toggle");
   const chev = q<SVGPathElement>("chev");
+  const toggleHint = stage.querySelector<HTMLElement>('[data-part="toggleHint"]');
   const perfs = qa("perf");
   const menuHead = q("menuHead");
   const queueHead = q("queueHead");
   const queueNote = q("queueNote");
   const pill = q("pill");
   const bar = q("bar");
-  const rows = NAV.map((r) => {
+  const rows = nav.map((r) => {
     const e = q(`row-${r.id}`);
     return {
       e,
@@ -59,8 +62,6 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
       right: q("right", e),
     };
   });
-  const chtree = q("chtree");
-  const chevCh = q<SVGPathElement>("chev-ch");
   const card = q("card");
   const queue = QUEUE.map((_, i) => {
     const ring = q<SVGElement>(`ring-${i}`);
@@ -78,6 +79,10 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
   const D_COL = opts.reduced ? 0.0001 : 0.7;
   const D_PILL = opts.reduced ? 0.0001 : 0.45;
 
+  /** each row carries its own y for the open sidebar and for the rail */
+  const navOpen = (i: number) => nav[i].appY?.open ?? nav[i].yOpen;
+  const navRail = (i: number) => nav[i].appY?.rail ?? nav[i].yRail;
+
   // the sidebar keeps its original width and opens expanded; only the toggle collapses it
   let c = 0;
   let cTarget: 0 | 1 = 0;
@@ -85,11 +90,8 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
   let labelDir: 0 | 1 | -1 = 0;
   let labelStart = 0;
 
-  const defaultRow = NAV.findIndex((n) => n.id === "daily");
-  let active: Spot = { kind: "nav", i: defaultRow };
-  /** which fold entry (by id) the pill sits on; the fold lists can shrink when subscriptions change */
-  let activeSubId: string | null = null;
-  const openPill: Rect = { x: 12, y: navOpen(defaultRow), w: W_OPEN_APP - 24, h: 40 };
+  let active = 0;
+  const openPill: Rect = { x: 12, y: navOpen(0), w: W_OPEN_APP - 24, h: 40 };
   let pillSeg = {
     fx: openPill.x,
     fy: openPill.y,
@@ -101,37 +103,6 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
     th: openPill.h,
     start: nowS(),
   };
-
-  // 频道's fold: closed at first; an open list pushes the menu under it down
-  const chIdx = NAV.findIndex((n) => n.id === "ch");
-  // 数据看板's sub-pages: a static branch, always listed while the sidebar is open
-  const insIdx = NAV.findIndex((n) => n.id === "insights");
-  const insRows = () => [...stage.querySelectorAll<HTMLElement>('[data-part="ins-sub"]')];
-  const insTree = q("instree");
-  const SUB_PITCH = 30;
-  const SUB_H = 30;
-  let chOpen = false;
-  let chSeg = { from: 0, to: 0, start: nowS() };
-  const foldOf = (seg: { from: number; to: number; start: number }, now: number) =>
-    lerp(seg.from, seg.to, eIO((now - seg.start) / 0.32));
-  const foldCh = () => foldOf(chSeg, nowS());
-
-  /** the fold's current entries: re-read every time, because subscribing elsewhere adds and removes them */
-  const foldRows = () => [...stage.querySelectorAll<HTMLElement>('[data-part="chsub"]')];
-
-  /** an open fold packs the rows under it 40 px apart (the nested rolls are folded away), so the menu stays compact */
-  const packAt = (i: number, now: number) => {
-    const gap = foldOf(chSeg, now) * (foldRows().length * SUB_PITCH + 10);
-    let y = navOpen(0);
-    for (let k = 1; k <= i; k++) {
-      y += 40;
-      if (k - 1 === chIdx) y += gap;
-      if (k - 1 === insIdx) y += INSIGHTS_GAP;
-    }
-    return y;
-  };
-  const foldAnyAt = (now: number) => foldOf(chSeg, now);
-  const rowY = (i: number, now = nowS()) => lerp(navOpen(i), packAt(i, now), foldAnyAt(now));
 
   let hoverRow: number | null = null;
   let hoverRing: number | null = null;
@@ -147,62 +118,21 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
   });
   ro.observe(side);
 
-  /** where a row, a nested roll or a fold's entry sits while the sidebar is open */
-  const openRect = (kind: Spot["kind"], i: number): Rect => {
-    const now = nowS();
-    if (kind === "nav") {
-      return { x: 12, y: rowY(i, now), w: W_OPEN_APP - 24, h: 40 };
-    }
-    if (kind === "ins") {
-      return { x: 48, y: rowY(insIdx, now) + 46 + i * SUB_PITCH, w: W_OPEN_APP - 64, h: SUB_H };
-    }
-    return { x: 48, y: rowY(chIdx, now) + 44 + i * SUB_PITCH, w: W_OPEN_APP - 64, h: SUB_H };
-  };
-
   /** select a row: the pill eases from where it is to the new spot, and the page follows */
-  const pick = (kind: Spot["kind"], i: number) => {
-    // opening 数据看板 selects the page it is showing, so the branch marks the current one
-    if (kind === "nav" && NAV[i]?.id === "insights") {
-      const j = insRows().findIndex((r) => r.dataset.key === stage.dataset.insPage);
-      if (j >= 0) {
-        kind = "ins";
-        i = j;
-      }
-    }
-    active = { kind, i };
-    activeSubId =
-      kind === "chsub"
-        ? (foldRows()[i]?.dataset.id ?? null)
-        : kind === "ins"
-          ? (insRows()[i]?.dataset.key ?? null)
-          : null;
-    const r = openRect(kind, i);
+  const pick = (i: number) => {
+    active = i;
     pillSeg = {
       fx: openPill.x,
       fy: openPill.y,
       fw: openPill.w,
       fh: openPill.h,
-      tx: r.x,
-      ty: r.y,
-      tw: r.w,
-      th: r.h,
+      tx: 12,
+      ty: navOpen(i),
+      tw: W_OPEN_APP - 24,
+      th: 40,
       start: nowS(),
     };
-    if (kind === "chsub") {
-      const id = foldRows()[i]?.dataset.id;
-      if (id) window.dispatchEvent(new CustomEvent("discovery-one-channel", { detail: { id } }));
-    } else if (kind === "ins") {
-      const key = insRows()[i]?.dataset.key;
-      if (key) window.dispatchEvent(new CustomEvent("discovery-one-insights", { detail: { key } }));
-    } else {
-      window.dispatchEvent(new CustomEvent("discovery-one-nav", { detail: { id: NAV[i].id } }));
-    }
-  };
-
-  /** 频道's chevron and row open and close its theme list */
-  const toggleCh = () => {
-    chOpen = !chOpen;
-    chSeg = { from: foldCh(), to: chOpen ? 1 : 0, start: nowS() };
+    window.dispatchEvent(new CustomEvent("discovery-one-nav", { detail: { id: nav[i].id } }));
   };
 
   /** collapse / expand: the width eases over 0.7 s, the labels fade (in one after another when expanding) */
@@ -213,6 +143,7 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
     labelDir = to === 1 ? 1 : -1;
     labelStart = now;
     toggle.setAttribute("aria-expanded", String(to === 0));
+    toggle.setAttribute("aria-label", to === 1 ? "展开侧栏" : "收起侧栏");
     // the article column reacts: when the sidebar folds away, it settles at a wider default
     window.dispatchEvent(new CustomEvent("discovery-one-workbench", { detail: { collapsed: to === 1 } }));
   };
@@ -243,26 +174,16 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
       }
     }) as EventListener);
   };
-  /** 频道 is a fold control: any click toggles its list; opening it also picks the board */
-  const activateRow = (i: number) => {
-    if (NAV[i].id === "ch") {
-      const wasOpen = chOpen;
-      toggleCh();
-      if (!wasOpen) pick("nav", i);
-      return;
-    }
-    pick("nav", i);
-  };
   rows.forEach((o, i) => {
     listen(o.e, "pointerenter", () => (hoverRow = i));
     listen(o.e, "pointerleave", () => {
       if (hoverRow === i) hoverRow = null;
     });
-    listen(o.e, "click", () => activateRow(i));
-    keyActivate(o.e, () => activateRow(i));
+    listen(o.e, "click", () => pick(i));
+    keyActivate(o.e, () => pick(i));
     o.e.setAttribute("role", "button");
     o.e.setAttribute("tabindex", "0");
-    o.e.setAttribute("aria-label", NAV[i].label);
+    o.e.setAttribute("aria-label", nav[i].label);
     o.e.style.cursor = "pointer";
   });
   /** on the rail, any blank spot of the card brings the sidebar back; the icons and rows keep their own jobs */
@@ -271,41 +192,10 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
     const t = e.target as Element | null;
     if (!t) return;
     const own = t.closest(
-      '[data-part="toggle"], [data-part="light"], [data-part="avatar"], [data-part^="row-"], [data-part="plus"], [data-part="cta"], [data-part="ring-0"], [data-part="ring-1"], [data-part="sub"], [data-part="chsub"], [data-part="ins-sub"]',
+      '[data-part="toggle"], [data-part="light"], [data-part="avatar"], [data-part^="row-"], [data-part="plus"], [data-part="cta"], [data-part="ring-0"], [data-part="ring-1"], [data-part="sub"]',
     );
     if (own) return;
     collapseTo(0);
-  }) as EventListener);
-  /** the fold entries come and go with the subscriptions: the click is read off the row itself, never an index */
-  const pickFold = (target: Element | null) => {
-    const el = target?.closest<HTMLElement>('[data-part="chsub"]');
-    if (!el) return false;
-    const i = foldRows().indexOf(el);
-    if (i < 0) return true;
-    pick("chsub", i);
-    return true;
-  };
-  /** 数据看板's pages are read off the row's data-key, so the list can change */
-  const pickIns = (target: Element | null) => {
-    const el = target?.closest<HTMLElement>('[data-part="ins-sub"]');
-    if (!el) return false;
-    const i = insRows().indexOf(el);
-    if (i < 0) return true;
-    pick("ins", i);
-    return true;
-  };
-  listen(side, "click", ((e: MouseEvent) => {
-    if (cTarget === 1) return;
-    if (!pickFold(e.target as Element | null)) pickIns(e.target as Element | null);
-  }) as EventListener);
-  listen(side, "keydown", ((e: KeyboardEvent) => {
-    if (e.key !== "Enter" && e.key !== " ") return;
-    const target = e.target as Element | null;
-    const el = target?.closest('[data-part="chsub"], [data-part="ins-sub"]');
-    if (!el) return;
-    e.preventDefault();
-    if (el.getAttribute("data-part") === "ins-sub") pickIns(el);
-    else pickFold(el);
   }) as EventListener);
   queue.forEach((o, i) => {
     listen(o.ring, "pointerenter", () => (hoverRing = i));
@@ -318,10 +208,10 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
   listen(toggle, "pointerenter", () => (hoverToggle = true));
   listen(toggle, "pointerleave", () => (hoverToggle = false));
   /** the avatar is the second door into 设置 */
-  const settingsIdx = NAV.findIndex((n) => n.id === "settings");
+  const settingsIdx = nav.findIndex((n) => n.id === "settings");
   if (settingsIdx >= 0) {
-    listen(avatar, "click", () => pick("nav", settingsIdx));
-    keyActivate(avatar, () => pick("nav", settingsIdx));
+    listen(avatar, "click", () => pick(settingsIdx));
+    keyActivate(avatar, () => pick(settingsIdx));
     avatar.setAttribute("role", "button");
     avatar.setAttribute("tabindex", "0");
     avatar.setAttribute("aria-label", "设置");
@@ -329,7 +219,7 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
   }
   toggle.setAttribute("role", "button");
   toggle.setAttribute("tabindex", "0");
-  toggle.setAttribute("aria-label", "Collapse sidebar");
+  toggle.setAttribute("aria-label", "收起侧栏");
   toggle.setAttribute("aria-expanded", "true");
   if (plus) {
     listen(plus, "pointerenter", () => (plusHoverOn = true));
@@ -374,23 +264,10 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
     const W = Math.round(lerp(W_OPEN_APP, W_RAIL, c));
     side.style.width = W + "px";
 
-    // the fold: an open list pushes the menu under it down; the nested rolls fold away while it is out
-    const foldChV = foldOf(chSeg, now);
-    const foldAny = foldChV;
-    const chRows = foldRows();
-    const packed: number[] = [navOpen(0)];
-    for (let k = 1; k < NAV.length; k++) {
-      let y = packed[k - 1] + 40;
-      if (k - 1 === chIdx) y += foldChV * (chRows.length * SUB_PITCH + 10);
-      if (k - 1 === insIdx) y += INSIGHTS_GAP;
-      packed[k] = y;
-    }
-    const yOf = (i: number) => lerp(navOpen(i), packed[i], foldAny);
-
     // the "+" and the call to action keep to the card's bottom; on shorter windows the queue slides up to meet them
     const openPlus = Math.max(H - 124, 596);
     const openCta = openPlus + 60;
-    const lastRowEnd = Math.max(...NAV.map((_, i) => yOf(i))) + 40;
+    const lastRowEnd = Math.max(...nav.map((_, i) => navOpen(i))) + 40;
     const openCard = Math.max(lastRowEnd + 16, Math.min(560, openPlus - 12 - 132));
     const openHead2 = openCard - 16;
     const openPerf2 = Math.max(openCard - 40, 512);
@@ -414,6 +291,13 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
     P(toggle, lerp(W - 48, 30, c), lerp(64, 116, c));
     chev.setAttribute("transform", c > 0.5 ? "rotate(180 7 7)" : "");
     toggle.style.background = hoverToggle ? "var(--hover)" : "var(--key)";
+    if (toggleHint) {
+      // a word beside the toggle while the sidebar is open: the bare chevron
+      // did not read as "collapse"
+      toggleHint.style.right = "56px";
+      toggleHint.style.top = "71px";
+      fade(toggleHint, lab(1));
+    }
     P(perfs[0], 20, lerp(120, 164, c), W - 40);
     P(perfs[1], 20, lerp(openPerf2, 488, c), W - 40);
     // the lower strip fades out when a short window pushes it into the menu
@@ -427,10 +311,10 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
     // the menu: rows, icons, labels; hovering lights a row, the active one keeps the ink label
     const iw = W - 24;
     const icL = lerp(14, (W_RAIL - 24) / 2 - 10, c);
-    NAV.forEach((_, i) => {
+    nav.forEach((_, i) => {
       const o = rows[i];
-      const on = active.kind === "nav" && active.i === i;
-      P(o.e, 12, lerp(yOf(i), navRail(i), c), iw);
+      const on = active === i;
+      P(o.e, 12, lerp(navOpen(i), navRail(i), c), iw);
       o.icon.style.left = icL + "px";
       o.label.style.left = "46px";
       o.label.style.color = on ? "var(--ink-hi)" : "var(--ink-row)";
@@ -440,70 +324,8 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
       o.hover.style.opacity = hoverRow === i && !on ? "1" : "0";
     });
 
-    // 频道's fold: the branch line at its left and the entries, all fading with the fold
-    const layoutFold = (items: El[], treeEl: El, anchor: number, fold: number) => {
-      const top = yOf(anchor) + 42;
-      const on = fold * (1 - clamp(c / 0.35));
-      P(treeEl, 36, top + 4, null, items.length * SUB_PITCH);
-      fade(treeEl, on);
-      items.forEach((e, i) => {
-        P(e, 48, top + 4 + i * SUB_PITCH, W - 64, SUB_H);
-        fade(e, on);
-        const usable = fold > 0.6 && c < 0.5;
-        e.style.pointerEvents = usable ? "" : "none";
-        e.setAttribute("tabindex", usable ? "0" : "-1");
-        e.setAttribute("role", "button");
-        e.style.cursor = "pointer";
-        const label = e.dataset.label ?? "";
-        if (e.getAttribute("aria-label") !== label) e.setAttribute("aria-label", label);
-        if (active.kind === "chsub" && activeSubId && e.dataset.id === activeSubId) e.setAttribute("data-on", "");
-        else e.removeAttribute("data-on");
-      });
-    };
-    layoutFold(chRows, chtree, chIdx, foldChV);
-    chevCh.setAttribute("transform", chOpen ? "rotate(180 8 8)" : "");
-
-    // 数据看板's pages: a fixed branch under its row; they fade away with the rail
-    const insOn = 1 - clamp(c / 0.3);
-    const insTop = yOf(insIdx) + 46;
-    const insItems = insRows();
-    P(insTree, 42, insTop + 2, null, Math.max(0, insItems.length * SUB_PITCH - 8));
-    fade(insTree, insOn * 0.9);
-    insItems.forEach((e, i) => {
-      P(e, 48, insTop + i * SUB_PITCH, W - 64, SUB_H);
-      fade(e, insOn);
-      const usable = c < 0.4;
-      e.style.pointerEvents = usable ? "" : "none";
-      e.setAttribute("tabindex", usable ? "0" : "-1");
-      e.setAttribute("role", "button");
-      const label = e.dataset.label ?? "";
-      if (e.getAttribute("aria-label") !== label) e.setAttribute("aria-label", label);
-      if (active.kind === "ins" && activeSubId && e.dataset.key === activeSubId) e.setAttribute("data-on", "");
-      else e.removeAttribute("data-on");
-    });
-
-    // the active pill: where the selection sits, folding onto the rail; a folded-away list leaves it on its row
-    const yRailActive =
-      active.kind === "nav"
-        ? navRail(active.i)
-        : active.kind === "ins"
-          ? navRail(insIdx)
-          : navRail(chIdx);
-    const subLive = (fold: number) => {
-      const idx = chRows.findIndex((r) => r.dataset.id === activeSubId);
-      return idx >= 0 ? lerp(yOf(chIdx) + 44 + idx * SUB_PITCH, yOf(chIdx), 1 - fold) : yOf(chIdx);
-    };
-    const insLive = () => {
-      const idx = insItems.findIndex((r) => r.dataset.key === activeSubId);
-      return idx >= 0 ? insTop + idx * SUB_PITCH : yOf(insIdx);
-    };
-    const liveY =
-      active.kind === "nav"
-        ? yOf(active.i)
-        : active.kind === "ins"
-          ? insLive()
-          : subLive(foldChV);
-    const py = lerp(openPill.y + (liveY - pillSeg.ty), yRailActive, c);
+    // the active pill: where the selection sits, folding onto the rail
+    const py = lerp(openPill.y, navRail(active), c);
     const ph = lerp(openPill.h, 40, c);
     P(pill, lerp(openPill.x, 20, c), py, lerp(openPill.w, 48, c), ph);
     P(bar, 0, py + ph / 2 - 10);
@@ -539,7 +361,7 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
     // on the rail, a tooltip beside whatever the pointer is on
     if (c > 0.95) {
       if (hoverRow != null) {
-        placeTip(NAV[hoverRow].label, NAV[hoverRow].tip, rows[hoverRow].e.getBoundingClientRect());
+        placeTip(nav[hoverRow].label, nav[hoverRow].tip, rows[hoverRow].e.getBoundingClientRect());
       } else if (hoverRing != null) {
         const job = QUEUE[hoverRing];
         placeTip(job.name, job.phase + " · " + mmss(job.secs - elapsed), queue[hoverRing].ring.getBoundingClientRect());

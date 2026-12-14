@@ -1,5 +1,5 @@
 import { CHANNELS, type Channel } from "../channels";
-import { INSIGHTS_PAGES, NAV, TEXT } from "../content";
+import { APP_NAV, INSIGHTS_PAGES, NAV, TEXT } from "../content";
 import { ChannelIcon } from "./ChannelIcon";
 import { Nav } from "./Nav";
 import { Queue, type PipelineStats } from "./Queue";
@@ -33,8 +33,10 @@ export function Sidebar({
   /** live snapshot figures for the pipeline card */
   pipeline?: PipelineStats | null;
 }) {
-  // the app boards are kept out of the scripted demo
-  const rows = demo ? NAV.filter((r) => !r.appOnly) : NAV;
+  // the app boards are kept out of the scripted demo, and the app has its own menu
+  const rows = demo ? NAV.filter((r) => !r.appOnly) : APP_NAV;
+  // the demo's two fold lists hang off 频道 and 数据看板; the app's menu has no folds
+  const folds = rows.some((r) => r.id === "ch");
   return (
     <div className={s.side} data-part="side">
       <div className={s.clip}>
@@ -53,35 +55,42 @@ export function Sidebar({
         </div>
         <Nav
           rows={rows}
-          afterRow={(id) =>
-            id === "insights" ? (
-              <>
-                {/* 数据看板's four sub-pages sit right under its row */}
-                <div className={s.insTree} data-part="instree" />
-                {INSIGHTS_PAGES.map((p) => (
-                  <div
-                    className={s.insRow}
-                    data-part="ins-sub"
-                    data-key={p.key}
-                    data-label={p.label}
-                    key={p.key}
-                  >
-                    <div className={s.insLabel}>{p.label}</div>
-                  </div>
-                ))}
-              </>
-            ) : null
+          afterRow={
+            folds
+              ? (id) =>
+                  id === "insights" ? (
+                    <>
+                      {/* 数据看板's four sub-pages sit right under its row */}
+                      <div className={s.insTree} data-part="instree" />
+                      {INSIGHTS_PAGES.map((p) => (
+                        <div
+                          className={s.insRow}
+                          data-part="ins-sub"
+                          data-key={p.key}
+                          data-label={p.label}
+                          key={p.key}
+                        >
+                          <div className={s.insLabel}>{p.label}</div>
+                        </div>
+                      ))}
+                    </>
+                  ) : null
+              : undefined
           }
         />
         {/* 频道's themes: the branch line and the rows (the engine places and fades them) */}
-        <div className={s.subTree} data-part="chtree" />
-        {channels.map((c) => (
-          <div className={s.subRow} data-part="chsub" data-id={c.id} data-label={c.label} key={c.id}>
-            <ChannelIcon id={c.id} className={s.subIcon} />
-            <div className={s.subLabel}>{c.label}</div>
-            <div className={s.subCount}>{c.items.length}</div>
-          </div>
-        ))}
+        {folds && (
+          <>
+            <div className={s.subTree} data-part="chtree" />
+            {channels.map((c) => (
+              <div className={s.subRow} data-part="chsub" data-id={c.id} data-label={c.label} key={c.id}>
+                <ChannelIcon id={c.id} className={s.subIcon} />
+                <div className={s.subLabel}>{c.label}</div>
+                <div className={s.subCount}>{c.items.length}</div>
+              </div>
+            ))}
+          </>
+        )}
         <Queue stats={pipeline} />
         <a
           className={s.ghStar}

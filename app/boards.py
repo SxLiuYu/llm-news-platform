@@ -297,10 +297,80 @@ def _decorate_industry(payload: dict[str, Any]) -> None:
                 item["logoSrc"] = _asset_logo(host)
 
 
+# benchmark lists the pipeline fetches from Hugging Face; a baked copy of one
+# of these is replaced by the live copy rather than shown next to it
+LIVE_BENCHMARK_KEYS = {"swe", "hle"}
+
+
+def _is_live_benchmark(row: dict[str, Any]) -> bool:
+    return str(row.get("key") or "") in LIVE_BENCHMARK_KEYS
+
+
+def _live_blocks(payload: dict[str, Any]) -> dict[str, Any]:
+    """The blocks the collection pipeline refreshes into board.json.
+
+    The packaged ``*-latest.json`` snapshots are baked at release time and never
+    change afterwards. The worker rewrites ``board.json`` every run, so its
+    benchmark lists are the ones that follow the sources. A block is only taken
+    when it actually has rows: an upstream outage must not blank the snapshot.
+    """
+    taken: dict[str, Any] = {}
+    livebench = payload.get("livebench") or {}
+    if livebench.get("rows"):
+        taken["livebench"] = livebench
+    leaderboard = payload.get("leaderboard") or {}
+    if leaderboard.get("models"):
+        taken["leaderboard"] = leaderboard
+    benchmarks = [row for row in payload.get("benchmarks") or [] if row.get("rows")]
+    if benchmarks:
+        taken["benchmarks"] = benchmarks
+    github = payload.get("github") or {}
+    if any(period.get("rows") for period in github.get("periods") or []):
+        taken["github"] = github
+    return taken
+
+
+def _read_live_board(settings: Settings) -> dict[str, Any] | None:
+    """board.json next to the app, i.e. what the worker last wrote."""
+    from .databoard import load_board
+
+    try:
+        board = load_board(settings)
+    except (OSError, ValueError):
+        return None
+    return board if isinstance(board, dict) else None
+
+
 def decorate_board(kind: str, payload: dict[str, Any], settings: Settings) -> dict[str, Any]:
     if kind not in BOARD_KINDS:
         raise BoardError(f"unknown board: {kind}")
     value = copy.deepcopy(payload)
+    live = _read_live_board(settings)
+    live_blocks = _live_blocks(live or {})
+    if kind == "industry":
+        # live blocks replace their baked counterparts so the 榜单 page follows
+        # the pipeline; anything the pipeline does not collect stays as baked
+        for key in ("livebench", "benchmarks", "github"):
+            block = live_blocks.get(key)
+            if not block:
+                continue
+            if key == "benchmarks":
+                merged = [row for row in value.get("benchmarks") or [] if not _is_live_benchmark(row)]
+                value["benchmarks"] = merged + block
+            else:
+                value[key] = copy.deepcopy(block)
+    if kind == "dashboard":
+        # the AA list the pipeline fetched today replaces the baked copy, but
+        # only once it has the same shape the baked one does (its two buckets
+        # come from separate pages and are not collected here)
+        board_leaderboard = live_blocks.get("leaderboard")
+        baked = value.get("leaderboard") or {}
+        if board_leaderboard and (baked.get("models") or board_leaderboard.get("models")):
+            value["leaderboard"] = {
+                **baked,
+                **copy.deepcopy(board_leaderboard),
+                "buckets": baked.get("buckets") or [],
+            }
     if kind == "dashboard":
         _decorate_dashboard(value, settings)
     elif kind == "industry":

@@ -1,6 +1,9 @@
 /** Every word on the sidebar: the account, the menu, the rolls, the lab queue and the call to action */
 
-export type NavId = "daily" | "ov" | "ch" | "insights" | "src" | "push" | "settings";
+export type NavId =
+  | "daily" | "ov" | "ch" | "insights"
+  | "models" | "ranks" | "timeline" | "tech" | "products"
+  | "arena" | "src" | "push" | "settings";
 
 export type NavRow = {
   id: NavId;
@@ -21,9 +24,10 @@ export const NAV: NavRow[] = [
   { id: "ov", label: "平台聚合", tip: "今日更新", yOpen: 200, yRail: 228 },
   { id: "ch", label: "频道", tip: "主题频道", yOpen: 240, yRail: 272 },
   { id: "insights", label: "数据看板", tip: "模型、开源、资本与产品", yOpen: 280, yRail: 316 },
-  { id: "src", label: "订阅", tip: "订阅的频道与信号源", yOpen: 456, yRail: 360, appOnly: true, appY: { open: 456, rail: 360 } },
-  { id: "push", label: "推送 & 接口", tip: "推送到外部渠道", yOpen: 496, yRail: 404, appOnly: true, appY: { open: 496, rail: 404 } },
-  { id: "settings", label: "设置", tip: "模型与偏好", yOpen: 536, yRail: 448, appOnly: true, appY: { open: 536, rail: 448 } },
+  { id: "arena", label: "对战试用", tip: "模型对战与在线试用", yOpen: 456, yRail: 360, appOnly: true, appY: { open: 456, rail: 360 } },
+  { id: "src", label: "订阅", tip: "订阅的频道与信号源", yOpen: 496, yRail: 404, appOnly: true, appY: { open: 496, rail: 404 } },
+  { id: "push", label: "推送 & 接口", tip: "推送到外部渠道", yOpen: 536, yRail: 448, appOnly: true, appY: { open: 536, rail: 448 } },
+  { id: "settings", label: "设置", tip: "模型与偏好", yOpen: 576, yRail: 492, appOnly: true, appY: { open: 576, rail: 492 } },
 ];
 
 /** 数据看板's four sub-pages, listed under its row in the sidebar */
@@ -35,6 +39,24 @@ export const INSIGHTS_PAGES = [
 ] as const;
 
 export type InsightsPage = (typeof INSIGHTS_PAGES)[number]["key"];
+
+/**
+ * The app's own menu (2026-12-14): six content boards, then the three tools.
+ * The scripted demo (?demo) keeps NAV above, so the two lists are separate.
+ */
+export const APP_NAV: NavRow[] = [
+  { id: "models", label: "模型", tip: "最新模型与社区热度", yOpen: 160, yRail: 184 },
+  { id: "ranks", label: "榜单", tip: "AA 综合榜与独立基准", yOpen: 200, yRail: 222 },
+  { id: "timeline", label: "时间线", tip: "模型发布与新模型", yOpen: 240, yRail: 260 },
+  { id: "tech", label: "技术", tip: "论文与技术文章", yOpen: 280, yRail: 298 },
+  { id: "products", label: "产品", tip: "AI 软件与硬件热榜", yOpen: 320, yRail: 336 },
+  { id: "arena", label: "训练场", tip: "模型对战与在线试用", yOpen: 360, yRail: 374 },
+  { id: "src", label: "订阅", tip: "订阅的频道与信号源", yOpen: 414, yRail: 412 },
+  { id: "push", label: "推送 & 接口", tip: "推送到外部渠道", yOpen: 454, yRail: 450 },
+  { id: "settings", label: "设置", tip: "模型与偏好", yOpen: 494, yRail: 488 },
+];
+
+export type BoardPage = "models" | "ranks" | "timeline" | "products";
 
 /** rows the insights list pushes down between the menu and 订阅 */
 export const INSIGHTS_GAP = 136;

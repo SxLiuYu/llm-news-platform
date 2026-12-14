@@ -1,0 +1,117 @@
+/* Model release timeline (ModelsPage, third card). Scoped to .industry-timeline
+   so it cannot leak into the other industry cards. Colors come from the app
+   tokens (--ink / --ink-sub / --rule) so the card follows the light/dark theme. */
+.industry-timeline {
+  display: grid;
+  gap: 0;
+  padding: 4px 27px 18px;
+}
+
+.industry-timeline-row {
+  display: grid;
+  grid-template-columns: 88px 18px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--rule, #efeaf6);
+}
+
+.industry-timeline-row:last-of-type {
+  border-bottom: 0;
+}
+
+.industry-timeline-date {
+  padding-top: 2px;
+  color: var(--ink-sub, #6f6685);
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+}
+
+.industry-timeline-dot {
+  display: grid;
+  place-items: center;
+  padding-top: 6px;
+}
+
+.industry-timeline-dot i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #7a5cf0;
+  box-shadow: 0 0 0 4px rgba(122, 92, 240, 0.18);
+}
+
+.industry-timeline-dot i.is-hf {
+  background: #2a9fc4;
+  box-shadow: 0 0 0 4px rgba(42, 159, 196, 0.18);
+}
+
+.industry-timeline-body {
+  min-width: 0;
+}
+
+.industry-timeline-body a {
+  display: block;
+  color: var(--ink, #221d33);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.industry-timeline-body a:hover {
+  color: #8f73ff;
+  text-decoration: underline;
+}
+
+.industry-timeline-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 3px;
+  color: var(--ink-sub, #8b959d);
+  font-size: 11px;
+}
+
+.industry-timeline-tag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(122, 92, 240, 0.16);
+  color: #8f73ff;
+  font-weight: 700;
+}
+
+.industry-timeline-tag.is-hf {
+  background: rgba(42, 159, 196, 0.16);
+  color: #3fb4d8;
+}
+
+@media (max-width: 720px) {
+  .industry-timeline {
+    padding: 0 16px 14px;
+  }
+
+  .industry-timeline-row {
+    grid-template-columns: 74px 14px minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+
+/* LiveBench card (RanksPage): the line under the header that says when the
+   questions last changed and how each suite is built */
+.industry-livebench-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  padding: 12px 27px 2px;
+  color: var(--ink-sub, #6f6685);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.industry-livebench-meta .is-error {
+  color: #e5484d;
+}

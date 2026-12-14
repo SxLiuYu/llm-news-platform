@@ -6,11 +6,12 @@ import {
   type ReactNode,
 } from "react";
 import { motion } from "motion/react";
-import type { InsightsPage } from "../content";
+import type { BoardPage } from "../content";
 import "./ProductionBoard.css";
+import "./Timeline.css";
 import s from "./InsightsBoard.module.css";
 
-type PageKey = InsightsPage;
+type PageKey = BoardPage;
 type Source = {
   source?: string;
   sourceUrl?: string;
@@ -121,8 +122,34 @@ type History = {
     { date: string; points: { time: string; price: number }[] }
   >;
 };
+type LiveBenchSuite = {
+  key: string;
+  label: string;
+  name: string;
+  weight?: number | null;
+  tasks?: number;
+  parts?: { name?: string; gloss?: string; tasks?: number }[];
+};
+type LiveBenchRow = {
+  rank: number;
+  name: string;
+  modelId?: string;
+  value: number;
+  scores: Record<string, string | number | null>;
+  url?: string;
+};
+type LiveBench = Source & {
+  key?: string;
+  name?: string;
+  metric?: string;
+  release?: string;
+  releases?: string[];
+  suites?: LiveBenchSuite[];
+  rows: LiveBenchRow[];
+};
 type Industry = Source & {
   benchmarks?: Benchmark[];
+  livebench?: LiveBench;
   github?: Source & {
     periods: (Source & { key: string; name: string; rows: Repo[] })[];
   };
@@ -161,6 +188,27 @@ type Products = Source & {
   products?: Product[];
   methodology?: { ordering?: string; ranking?: string };
 };
+type TimelineEntry = {
+  date: string;
+  title: string;
+  url: string;
+  source: string;
+  kind: "news" | "hf";
+  detail?: string;
+};
+type Timeline = {
+  items: TimelineEntry[];
+  count: number;
+  days: number;
+  generated_at?: string;
+};
+type ModelsBoard = {
+  fresh: HFItem[];
+  trending: HFItem[];
+  days: number;
+  source_url?: string;
+  generated_at?: string;
+};
 
 const EXT = { target: "_blank", rel: "noreferrer" };
 const compact = new Intl.NumberFormat("en", {
@@ -174,8 +222,6 @@ const numText = (value: number | string | null | undefined, digits = 1) => {
     ? n.toLocaleString("en", { maximumFractionDigits: digits })
     : "—";
 };
-const money = (value: number | null | undefined) =>
-  value == null ? "未披露" : `$${compact.format(value)}`;
 
 /** The four board payloads the API serves, and their baked files for a static host. */
 const STATIC_BOARDS: Record<string, string> = {
@@ -217,6 +263,11 @@ function useApi<T>(url: string) {
     error: string;
   }>({ data: null, loading: true, error: "" });
   useEffect(() => {
+    // an empty url means this page does not need the payload: nothing to fetch
+    if (!url) {
+      setState({ data: null, loading: false, error: "" });
+      return;
+    }
     const controller = new AbortController();
     loadBoard<T>(url, controller.signal)
       .then((data) => setState({ data, loading: false, error: "" }))
@@ -283,25 +334,6 @@ function HeadLogo({ src, label }: { src: string; label: string }) {
       loading="lazy"
       onError={() => setFailed(true)}
     />
-  );
-}
-function FundingIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="24"
-      height="24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <rect x="3" y="6" width="18" height="12" rx="2.5" />
-      <circle cx="12" cy="12" r="2.4" />
-      <path d="M6.5 9.5h.01M17.5 14.5h.01" />
-    </svg>
   );
 }
 function CardHead({
@@ -472,7 +504,111 @@ function barColor(entity?: string) {
   return FALLBACK_BAR_COLORS[hash % FALLBACK_BAR_COLORS.length];
 }
 
-function ModelsPage({
+/**
+ * LiveBench 2.0: the board's main ranking. Every release is a new set of
+ * questions, so the card leads with when the questions last changed and lets
+ * the reader switch between the overall score and each suite.
+ */
+function LiveBenchCard({ board }: { board?: LiveBench }) {
+  const [suite, setSuite] = useState("overall");
+  const suites = board?.suites ?? [];
+  const current = suites.find((item) => item.key === suite);
+  const rows = (board?.rows ?? [])
+    .filter((row) => {
+      const value = suite === "overall" ? row.value : row.scores?.[suite];
+      return value != null && value !== "" && Number.isFinite(Number(value));
+    })
+    .sort((a, b) => Number(suite === "overall" ? b.value : b.scores?.[suite]) - Number(suite === "overall" ? a.value : a.scores?.[suite]));
+  const max = Math.max(...rows.map((row) => Number(suite === "overall" ? row.value : row.scores?.[suite])), 1);
+  const totalTasks = suites.reduce((sum, item) => sum + (item.tasks ?? 0), 0);
+  const creator = (name: string) =>
+    name.startsWith("claude") ? "Anthropic"
+    : name.startsWith("gpt") || name.startsWith("o") ? "OpenAI"
+    : name.startsWith("gemini") ? "Google"
+    : name.startsWith("deepseek") ? "DeepSeek"
+    : name.startsWith("qwen") ? "Alibaba"
+    : name.startsWith("kimi") || name.startsWith("moonshot") ? "Moonshot"
+    : name.startsWith("glm") ? "Z.ai"
+    : name.startsWith("minimax") ? "MiniMax"
+    : name.split("-")[0];
+  if (!board?.rows?.length) {
+    return (
+      <section className="industry-card" data-brand="livebench" style={{ gridColumn: "span 12" }}>
+        <CardHead brand="LB" title="LiveBench 2.0" note="题目定期更换的模型榜单" />
+        <div className="industry-rank-empty">
+          {board?.error ? `LiveBench 暂不可用：${board.error}` : "LiveBench 尚未采集，等待下一次定时刷新"}
+        </div>
+      </section>
+    );
+  }
+  return (
+    <section className="industry-card" data-brand="livebench" style={{ gridColumn: "span 12" }}>
+      <CardHead
+        brand="LB"
+        title="LiveBench 2.0"
+        note={`题目更新于 ${board.release ?? "—"} · ${suites.length} 个类别 · 共 ${totalTasks} 道题 · ${rows.length} 个模型`}
+        href={board.sourceUrl}
+      >
+        <Tabs
+          label="LiveBench 类别"
+          value={suite}
+          onChange={setSuite}
+          items={[
+            ["overall", "综合"],
+            ...suites.map((item) => [item.key, item.label] as [string, string]),
+          ]}
+        />
+      </CardHead>
+      <div className="industry-livebench-meta">
+        <span>
+          综合分按官方权重计算：
+          {suites
+            .filter((item) => item.weight)
+            .map((item) => `${item.label} ×${item.weight}`)
+            .join("、")}
+        </span>
+        {current && (
+          <span>
+            {current.label}：{current.tasks ?? "—"} 道题
+            {current.parts?.length ? `，含 ${current.parts.map((part) => part.name).join("、")}` : ""}
+          </span>
+        )}
+        {board.releases?.length ? (
+          <span>历次题目发布：{board.releases.join("、")}</span>
+        ) : null}
+        {board.error ? <span className="is-error">{board.error}</span> : null}
+      </div>
+      <div className="industry-aa-plot">
+        <div className="industry-aa-plot-inner">
+          {rows.slice(0, 20).map((row, index) => {
+            const org = creator(row.name);
+            const value = suite === "overall" ? row.value : row.scores?.[suite];
+            return (
+              <RankRow
+                key={`${suite}-${row.modelId || row.name}`}
+                rank={index + 1}
+                href={row.url || board.sourceUrl || ""}
+                logo={<Mark label={org} />}
+                title={row.name}
+                value={`${numText(value)}%`}
+                ratio={Number(value) / max}
+                color={barColor(org)}
+                meta={`${org} · ${current?.label ?? "综合"} ${numText(value)}%`}
+              />
+            );
+          })}
+          {!rows.length && <div className="industry-rank-empty">该类别暂无成绩</div>}
+        </div>
+      </div>
+      <div className="industry-card-foot">
+        来源：LiveBench（livebench.ai）。每次发布换一套新题，成绩是单次运行的平均任务得分（0–100），未测出的任务记
+        0 分。综合分只计入官方给了权重的类别；推理、浏览器、数据分析、研究四类只单独列分。
+      </div>
+    </section>
+  );
+}
+
+function RanksPage({
   dashboard,
   industry,
 }: {
@@ -527,11 +663,12 @@ function ModelsPage({
   )[metric];
   return (
     <div className="industry-grid is-models">
+      <LiveBenchCard board={industry.livebench} />
       <section className="industry-card" data-brand="aa">
         <CardHead
           brand="AA"
-          title="Artificial Analysis"
-          note={`模型能力与成本综合榜 · 数据更新 ${dateText(root?.updatedAt)}`}
+          title="Artificial Analysis（固定题库）"
+          note={`厂商跑分聚合，题目不轮换 · 数据更新 ${dateText(root?.updatedAt)}`}
           href={root?.sourceUrl}
           logo={
             <HeadLogo
@@ -617,8 +754,8 @@ function ModelsPage({
       <section className="industry-card" data-brand="benchmark">
         <CardHead
           brand="HF"
-          title="独立基准"
-          note={`SWE-bench 与 HLE 模型评测 · 数据更新 ${dateText(benchmark?.updatedAt)}`}
+          title="固定基准（参考）"
+          note={`SWE-bench 与 HLE，题库固定 · 数据更新 ${dateText(benchmark?.updatedAt)}`}
           href={benchmark?.sourceUrl}
           logo={
             <HeadLogo src={BOARD_LOGOS.huggingFace} label="HF" />
@@ -684,135 +821,120 @@ function ModelsPage({
   );
 }
 
-function EcosystemPage({
-  dashboard,
-  industry,
-}: {
-  dashboard: Dashboard;
-  industry: Industry;
-}) {
-  const [period, setPeriod] = useState("daily");
-  const [hfTab, setHfTab] = useState("models");
-  const [hfPeriod, setHfPeriod] = useState("daily");
-  const github = industry.github?.periods.find((item) => item.key === period);
-  const weekly = dashboard.hfTrending?.sections ?? [];
-  const fresh = industry.hfNew?.periods ?? [];
-  const items =
-    hfPeriod === "weekly"
-      ? (weekly.find((section) => section.key === hfTab)?.items ?? [])
-      : (fresh
-          .find((section) => section.key === hfTab)
-          ?.periods.find((item) => item.key === hfPeriod)?.items ?? []);
+/** 时间线: when each model came out, on its own board. */
+function TimelinePage() {
+  const timeline = useApi<Timeline>("/api/insights/timeline");
+  const [kind, setKind] = useState<"all" | "news" | "hf">("all");
+  const items = (timeline.data?.items ?? []).filter(
+    (item) => kind === "all" || item.kind === kind,
+  );
   return (
-    <div className="industry-grid is-ecosystem">
-      <section className="industry-card" data-brand="github">
+    <div className="industry-grid is-models">
+      <section
+        className="industry-card"
+        data-brand="timeline"
+        style={{ gridColumn: "span 12" }}
+      >
         <CardHead
-          brand="GH"
-          title="GitHub Trending"
-          note={`开源仓库热度榜 · 数据更新 ${dateText(industry.github?.updatedAt)}`}
-          href="https://github.com/trending"
-          logo={
-            <HeadLogo src={BOARD_LOGOS.github} label="GH" />
-          }
-        />
-        <div className="industry-control">
-          <div className="industry-time">
-            <span>GitHub 时间范围</span>
-            <Tabs
-              className="industry-time-buttons"
-              value={period}
-              onChange={setPeriod}
-              items={[
-                ["daily", "今日"],
-                ["weekly", "本周"],
-                ["monthly", "本月"],
-              ]}
-            />
-          </div>
-        </div>
-        <div className="industry-platform-list">
-          {(github?.rows ?? []).map((repo) => (
-            <article className="industry-platform-row" key={repo.name}>
-              <div className="industry-platform-top">
-                <Mark
-                  src={
-                    repo.avatarSrc ||
-                    repo.logoSrc ||
-                    BOARD_LOGOS.github
-                  }
-                  fallbackSrc={BOARD_LOGOS.github}
-                  label={repo.name.split("/")[0]}
-                />
-                <a href={repo.url} {...EXT}>
-                  {repo.name}
+          brand="NEW"
+          title="模型发布时间线"
+          note={`近 ${timeline.data?.days ?? 60} 天 · 发布报道与 Hugging Face 新模型 · 共 ${timeline.data?.count ?? 0} 条`}
+        >
+          <Tabs
+            label="时间线来源"
+            value={kind}
+            onChange={setKind}
+            items={[
+              ["all", "全部"],
+              ["news", "发布报道"],
+              ["hf", "HF 新模型"],
+            ]}
+          />
+        </CardHead>
+        <div className="industry-timeline">
+          {items.slice(0, 40).map((item, index) => (
+            <div
+              className="industry-timeline-row"
+              key={`${item.kind}-${item.date}-${item.url}-${index}`}
+            >
+              <time className="industry-timeline-date">{item.date}</time>
+              <span className="industry-timeline-dot" aria-hidden>
+                <i className={item.kind === "hf" ? "is-hf" : ""} />
+              </span>
+              <div className="industry-timeline-body">
+                <a href={item.url} {...EXT}>
+                  {item.title}
                 </a>
+                <div className="industry-timeline-meta">
+                  <span
+                    className={`industry-timeline-tag ${item.kind === "hf" ? "is-hf" : ""}`}
+                  >
+                    {item.kind === "hf" ? "HF 新模型" : "发布报道"}
+                  </span>
+                  {item.source && <span>{item.source}</span>}
+                  {item.detail && <span>{item.detail}</span>}
+                </div>
               </div>
-              <p className="industry-platform-desc">
-                {repo.descriptionCn || repo.description}
-              </p>
-              <div className="industry-platform-meta">
-                <span>
-                  <i className="industry-lang-dot" />
-                  {repo.language || "—"}
-                </span>
-                <span>☆ {compact.format(repo.stars)} Stars</span>
-                <span>⑂ {compact.format(repo.forks)} Forks</span>
-                <span>☆ {compact.format(repo.periodStars)} 本期新增</span>
-              </div>
-            </article>
+            </div>
           ))}
+          {timeline.loading && (
+            <div className="industry-rank-empty">时间线加载中…</div>
+          )}
+          {!timeline.loading && !items.length && (
+            <div className="industry-rank-empty">
+              {timeline.error
+                ? `时间线暂不可用：${timeline.error}`
+                : "该时间窗内没有识别到发布事件"}
+            </div>
+          )}
         </div>
         <div className="industry-card-foot">
-          来源：GitHub Trending。保留官方榜单顺序与时间窗口。
+          新闻按标题里的「发布 / 推出 / 开源 / 上线」等动词叠加模型关键词筛选并去重，链接指向原文；HF
+          新模型按仓库创建日期排序。时间线只呈现“什么时候出了什么”，评分见「榜单」。
         </div>
       </section>
-      <section className="industry-card" data-brand="hf">
+    </div>
+  );
+}
+
+/** 模型: Hugging Face's newest releases and its hottest models. */
+function ModelsBoardPage() {
+  const board = useApi<ModelsBoard>("/api/insights/hf-models");
+  const [tab, setTab] = useState<"fresh" | "trending">("fresh");
+  const items = tab === "fresh" ? (board.data?.fresh ?? []) : (board.data?.trending ?? []);
+  return (
+    <div className="industry-grid is-ecosystem">
+      <section
+        className="industry-card"
+        data-brand="hf"
+        style={{ gridColumn: "span 12" }}
+      >
         <CardHead
           brand="HF"
-          title="Hugging Face"
-          note={`模型、空间与数据集热榜 · 数据更新 ${dateText(industry.hfNew?.updatedAt)}`}
-          href="https://huggingface.co/"
-          logo={
-            <HeadLogo src={BOARD_LOGOS.huggingFace} label="HF" />
-          }
+          title="Hugging Face 模型"
+          note={`最新发布与社区热度 · 数据更新 ${dateText(board.data?.generated_at)}`}
+          href={board.data?.source_url}
+          logo={<HeadLogo src={BOARD_LOGOS.huggingFace} label="HF" />}
         />
         <div className="industry-control">
           <Tabs
-            label="HF 资源"
-            value={hfTab}
-            onChange={setHfTab}
+            label="模型列表"
+            value={tab}
+            onChange={setTab}
             items={[
-              ["models", "Models"],
-              ["spaces", "Spaces"],
-              ["datasets", "Datasets"],
+              ["fresh", "最新发布"],
+              ["trending", "社区热度"],
             ]}
           />
-          <div className="industry-time">
-            <span>时间范围</span>
-            <Tabs
-              className="industry-time-buttons"
-              value={hfPeriod}
-              onChange={setHfPeriod}
-              items={[
-                ["daily", "今日"],
-                ["weekly", "本周"],
-                ["monthly", "本月"],
-              ]}
-            />
-          </div>
         </div>
         <div className="industry-platform-list">
           {items.map((item) => (
             <article className="industry-platform-row" key={item.repo}>
               <div className="industry-platform-top">
                 <Mark
-                  src={
-                    item.logoSrc ||
-                    item.avatarSrc ||
-                    BOARD_LOGOS.huggingFace
-                  }
+                  src={BOARD_LOGOS.huggingFace}
                   fallbackSrc={BOARD_LOGOS.huggingFace}
-                  label={item.emoji || item.owner}
+                  label={item.owner}
                 />
                 <a href={item.url} {...EXT}>
                   {item.repo}
@@ -820,153 +942,29 @@ function EcosystemPage({
               </div>
               <p className="industry-platform-desc">{item.task || item.name}</p>
               <div className="industry-platform-meta">
-                <span>↓ {compact.format(item.downloads ?? 0)}</span>
                 <span>♡ {compact.format(item.likes ?? 0)}</span>
-                <span>热度 {compact.format(item.trending ?? 0)}</span>
-                <span>{item.createdAt || "—"}</span>
+                <span>↓ {compact.format(item.downloads ?? 0)}</span>
+                {tab === "fresh" ? (
+                  <span>创建 {item.createdAt || "—"}</span>
+                ) : (
+                  <span>热度 {compact.format(item.trending ?? 0)}</span>
+                )}
               </div>
             </article>
           ))}
+          {board.loading && (
+            <div className="industry-rank-empty">模型列表加载中…</div>
+          )}
+          {!board.loading && !items.length && (
+            <div className="industry-rank-empty">
+              {board.error ? `模型列表暂不可用：${board.error}` : "暂无模型"}
+            </div>
+          )}
         </div>
         <div className="industry-card-foot">
-          来源：Hugging Face。本周热度沿用官网短名单，今日与本月按创建时间筛选。
-        </div>
-      </section>
-    </div>
-  );
-}
-
-function CapitalPage({ industry }: { industry: Industry }) {
-  const [days, setDays] = useState("90");
-  const [round, setRound] = useState("all");
-  const [investors, setInvestors] = useState("all");
-  const [query, setQuery] = useState("");
-  const [page, setPage] = useState(1);
-  const allFunding = industry.funding?.items ?? [];
-  const referenceTime = new Date(
-    `${dateText(industry.funding?.updatedAt)}T23:59:59Z`,
-  ).getTime();
-  const filtered = allFunding.filter((item) => {
-    const age = (referenceTime - new Date(item.date).getTime()) / 86400000;
-    const text =
-      `${item.company} ${item.descriptionCn || ""} ${(item.investors || []).join(" ")}`.toLowerCase();
-    return (
-      age <= Number(days) + 2 &&
-      (round === "all" || item.round === round) &&
-      (investors === "all" ||
-        (investors === "known" && item.investors?.length) ||
-        (investors === "unknown" && !item.investors?.length)) &&
-      text.includes(query.toLowerCase())
-    );
-  });
-  const pageCount = Math.max(1, Math.ceil(filtered.length / 20));
-  const current = Math.min(page, pageCount);
-  return (
-    <div className="industry-grid is-funding">
-      <section className="industry-card" data-brand="funding">
-        <CardHead
-          brand="F"
-          title="融资数据"
-          note={`AI 企业融资事件与公司档案 · 数据更新 ${dateText(industry.funding?.updatedAt)}`}
-          href={industry.funding?.sourceUrl}
-          logo={<FundingIcon />}
-        />
-        <div className="industry-control pd-filter-row">
-          <select
-            value={days}
-            onChange={(e) => {
-              setDays(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="30">近 30 天</option>
-            <option value="60">近 60 天</option>
-            <option value="90">近 90 天</option>
-          </select>
-          <select
-            value={round}
-            onChange={(e) => {
-              setRound(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="all">全部轮次</option>
-            {[...new Set(allFunding.map((item) => item.round))].map((item) => (
-              <option key={item}>{item}</option>
-            ))}
-          </select>
-          <select
-            value={investors}
-            onChange={(e) => {
-              setInvestors(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="all">全部投资方</option>
-            <option value="known">已列出投资方</option>
-            <option value="unknown">未列出投资方</option>
-          </select>
-          <input
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setPage(1);
-            }}
-            placeholder="搜索公司、投资方…"
-          />
-        </div>
-        <div className="pd-funding-table">
-          <div className="pd-funding-head">
-            <span>公司 / 业务</span>
-            <span>轮次</span>
-            <span>金额</span>
-            <span>投资方</span>
-            <span>日期</span>
-          </div>
-          {filtered.slice((current - 1) * 20, current * 20).map((item) => (
-            <a
-              className="pd-funding-row"
-              href={item.url}
-              {...EXT}
-              key={`${item.company}-${item.date}`}
-            >
-              <div className="industry-funding-company">
-                <Mark src={item.logoSrc} label={item.company} />
-                <div>
-                  <strong>{item.company}</strong>
-                  <small>
-                    {item.descriptionCn ||
-                      item.description ||
-                      item.sector ||
-                      item.industry ||
-                      "业务简介未披露"}
-                  </small>
-                </div>
-              </div>
-              <span>{item.round || "未披露"}</span>
-              <b>{item.amountDisplay || money(item.amountUsd)}</b>
-              <span>{(item.investors ?? []).join("、") || "未披露"}</span>
-              <time>{item.date}</time>
-            </a>
-          ))}
-        </div>
-        <div className="industry-funding-pager">
-          <button disabled={current <= 1} onClick={() => setPage(current - 1)}>
-            上一页
-          </button>
-          <span>
-            {current} / {pageCount} · 共 {filtered.length} 条
-          </span>
-          <button
-            disabled={current >= pageCount}
-            onClick={() => setPage(current + 1)}
-          >
-            下一页
-          </button>
-        </div>
-        <div className="industry-card-foot">
-          仅纳入供应商标记为 AI / AI Agents
-          的明确融资事件；金额和投资方保留原始披露口径。
+          来源：Hugging Face models?sort=trending。最新发布取其中近{" "}
+          {board.data?.days ?? 60} 天创建、且不是量化或合并衍生仓库的模型；社区热度按
+          trendingScore 排序。
         </div>
       </section>
     </div>
@@ -1214,8 +1212,9 @@ function ProductsPage() {
 }
 
 export function InsightsBoard({ page = "models" }: { page?: PageKey }) {
-  const dashboard = useApi<Dashboard>("/api/boards/dashboard");
-  const industry = useApi<Industry>("/api/boards/industry");
+  // only 榜单 reads the baked leaderboards; the other pages fetch their own data
+  const dashboard = useApi<Dashboard>(page === "ranks" ? "/api/boards/dashboard" : "");
+  const industry = useApi<Industry>(page === "ranks" ? "/api/boards/industry" : "");
   return (
     <div className={`production-board ${s.shell}`}>
       <motion.div
@@ -1225,24 +1224,11 @@ export function InsightsBoard({ page = "models" }: { page?: PageKey }) {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
       >
-        {page === "models" &&
+        {page === "models" && <ModelsBoardPage />}
+        {page === "timeline" && <TimelinePage />}
+        {page === "ranks" &&
           (dashboard.data && industry.data ? (
-            <ModelsPage dashboard={dashboard.data} industry={industry.data} />
-          ) : (
-            <BoardStatus dashboard={dashboard} industry={industry} />
-          ))}
-        {page === "ecosystem" &&
-          (dashboard.data && industry.data ? (
-            <EcosystemPage
-              dashboard={dashboard.data}
-              industry={industry.data}
-            />
-          ) : (
-            <BoardStatus dashboard={dashboard} industry={industry} />
-          ))}
-        {page === "capital" &&
-          (dashboard.data && industry.data ? (
-            <CapitalPage industry={industry.data} />
+            <RanksPage dashboard={dashboard.data} industry={industry.data} />
           ) : (
             <BoardStatus dashboard={dashboard} industry={industry} />
           ))}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Snapshot } from "../data/snapshot";
+import type { SnapshotMeta } from "../data/snapshot";
 import { apiGet, apiPost, getAdminToken, needsToken, setAdminToken } from "../lib/api";
 import {
   DELIVERY_CHANNELS,
@@ -83,7 +83,7 @@ const emptyStates = () =>
     DELIVERY_CHANNELS.map((d) => [d.id, { id: d.id, enabled: false, config: {}, last: null }]),
   ) as Record<string, DeliveryState>;
 
-const fromSnapshot = (snap: Snapshot | null): Record<string, DeliveryState> => {
+const fromSnapshot = (snap: SnapshotMeta | null): Record<string, DeliveryState> => {
   const states = emptyStates();
   for (const ch of snap?.delivery?.channels ?? []) {
     states[ch.id] = {
@@ -99,7 +99,7 @@ const fromSnapshot = (snap: Snapshot | null): Record<string, DeliveryState> => {
 const origin = () => (typeof window === "undefined" ? "" : window.location.origin);
 
 /** 推送 & 接口: outbound channels with their real config, and the inbound MCP / Skill endpoints */
-export function PushBoard({ snap }: { snap: Snapshot | null }) {
+export function PushBoard({ snap }: { snap: SnapshotMeta | null }) {
   const [states, setStates] = useState<Record<string, DeliveryState>>(() => fromSnapshot(snap));
   const [logs, setLogs] = useState<DeliveryLog[]>([]);
   const [live, setLive] = useState(false);

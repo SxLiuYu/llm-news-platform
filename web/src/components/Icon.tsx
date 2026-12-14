@@ -1,9 +1,47 @@
 /** The line icons (20 × 20, 1.5 stroke, round caps and joins), drawn in the given colour */
 import type { ReactNode, SVGProps } from "react";
 
-export type Glyph = "daily" | "ov" | "ch" | "src" | "push" | "settings" | "insights" | "trophy" | "star" | "dollar" | "fire" | "download" | "trend-up" | "trend-down";
+export type Glyph =
+  | "daily" | "ov" | "arena" | "ch" | "src" | "push" | "settings" | "insights"
+  | "models" | "ranks" | "timeline" | "tech" | "products"
+  | "trophy" | "star" | "dollar" | "fire" | "download" | "trend-up" | "trend-down";
 
 const GLYPHS: Record<Glyph, ReactNode> = {
+  models: (
+    <>
+      <path d="M10 2.8 16.5 6.4v7.2L10 17.2 3.5 13.6V6.4z" />
+      <path d="M3.5 6.4 10 10l6.5-3.6M10 10v7.2" />
+    </>
+  ),
+  ranks: (
+    <>
+      <path d="M4.4 3.6h11.2M6 3.6v1.6a4 4 0 0 0 8 0V3.6M10 9.2v4.4M7.2 13.6h5.6" />
+      <path d="M7.2 13.6a2.8 2.8 0 1 0 5.6 0M3.2 3.6H2a1.2 1.2 0 0 0 0 2.4h1.2a2 2 0 0 1 0-2.4zM16.8 3.6H18a1.2 1.2 0 0 1 0 2.4h-1.2a2 2 0 0 0 0-2.4z" />
+    </>
+  ),
+  timeline: (
+    <>
+      <path d="M6 3.5v13" />
+      <circle cx="6" cy="6" r="1.4" />
+      <circle cx="6" cy="10" r="1.4" />
+      <circle cx="6" cy="14" r="1.4" />
+      <path d="M9.5 6h7M9.5 10h5M9.5 14h6" />
+    </>
+  ),
+  tech: (
+    <>
+      <path d="M5 3.5h7l3 3v10H5z" />
+      <path d="M12 3.5v3h3M8.4 10 6.9 11.8l1.5 1.8M11.6 10l1.5 1.8-1.5 1.8" />
+    </>
+  ),
+  products: (
+    <>
+      <rect x="3.5" y="3.5" width="5.5" height="5.5" rx="1.2" />
+      <rect x="11" y="3.5" width="5.5" height="5.5" rx="1.2" />
+      <rect x="3.5" y="11" width="5.5" height="5.5" rx="1.2" />
+      <rect x="11" y="11" width="5.5" height="5.5" rx="1.2" />
+    </>
+  ),
   daily: (
     <>
       <rect x="3.5" y="3.5" width="13" height="13" rx="2.5" />
@@ -33,6 +71,12 @@ const GLYPHS: Record<Glyph, ReactNode> = {
       <path d="M10 10l3.5-3" />
       <circle cx="10" cy="10" r="1.2" />
       <path d="M3 14h14" />
+    </>
+  ),
+  arena: (
+    <>
+      <path d="M3.2 4.4v11.2l6.2-5.6z" />
+      <path d="M16.8 4.4v11.2l-6.2-5.6z" />
     </>
   ),
   settings: (

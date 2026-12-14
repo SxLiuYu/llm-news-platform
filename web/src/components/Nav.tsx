@@ -3,28 +3,26 @@ import { NAV, type NavId, type NavRow } from "../content";
 import { Icon } from "./Icon";
 import s from "./Nav.module.css";
 
-/** What sits at each row's right: the channels' chevron */
-const RIGHT: Record<NavId, ReactNode> = {
-  daily: null,
-  ov: null,
-  insights: null,
-  src: null,
-  push: null,
-  settings: null,
-  ch: (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="none"
-      style={{ stroke: "var(--ink-chev)" }}
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      data-part="chev-ch-wrap"
-    >
-      <path d="M4 6l4 4 4-4" data-part="chev-ch" />
-    </svg>
-  ),
+/** What sits at each row's right: the fold chevrons of the two rows that own a list */
+const Chevron = ({ part }: { part: string }) => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 16 16"
+    fill="none"
+    style={{ stroke: "var(--ink-chev)" }}
+    strokeWidth="1.5"
+    strokeLinecap="round"
+    data-part={`chev-${part}-wrap`}
+  >
+    <path d="M4 6l4 4 4-4" data-part={`chev-${part}`} />
+  </svg>
+);
+
+/** What sits at each row's right: only the scripted demo's fold rows carry a chevron */
+const RIGHT: Partial<Record<NavId, ReactNode>> = {
+  insights: <Chevron part="ins" />,
+  ch: <Chevron part="ch" />,
 };
 
 /** The menu: the active pill and the rows (icon, label, right) */

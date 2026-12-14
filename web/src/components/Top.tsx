@@ -45,6 +45,10 @@ export function Top() {
           <path d="M8.5 3.5L5 7l3.5 3.5" data-part="chev" />
         </svg>
       </div>
+      {/* names the toggle while the sidebar is open; the layout engine fades it with the labels */}
+      <div className={s.toggleHint} data-part="toggleHint">
+        收起
+      </div>
     </>
   );
 }

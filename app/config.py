@@ -161,6 +161,7 @@ class Settings:
     mirror_from_mysql: bool = False
     mirror_lookback_days: int = 7
     mirror_max_items: int = 1000
+    arena_lmring_url: str = ""
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -192,6 +193,7 @@ class Settings:
             mirror_from_mysql=_bool("MIRROR_FROM_MYSQL", False),
             mirror_lookback_days=_int("MIRROR_LOOKBACK_DAYS", 7),
             mirror_max_items=_int("MIRROR_MAX_ITEMS", 1000),
+            arena_lmring_url=_env("ARENA_LMRING_URL").rstrip("/"),
             data_dir=_path("DATA_DIR", "data"),
             sources_file=_path("SOURCES_FILE", "seeds/sources.demo.json"),
             channels_file=_path("CHANNELS_FILE", "seeds/channels.demo.json"),

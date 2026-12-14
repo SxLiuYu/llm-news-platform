@@ -6,17 +6,26 @@ import hashlib
 import hmac
 import json
 import logging
+import os
+import re
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from . import __version__, model_settings
+from . import __version__, arena, model_settings
 from .assets import AssetError, get_image, get_logo
 from .boards import BoardError, get_board
 from .channels import recompute_channels
 from .config import Settings, get_settings
+from .databoard import load_board
 from .db import Database, init_database
 from .fetch import FetchError, validate_url
 from .mcp_server import handle_payload
@@ -87,6 +96,28 @@ class DeliveryConfigBody(BaseModel):
     config: dict[str, Any] = Field(default_factory=dict)
 
 
+class ArenaChatBody(BaseModel):
+    model: str = Field(min_length=1, max_length=200)
+    prompt: str = Field(min_length=1, max_length=8000)
+    temperature: float = 0.7
+    max_tokens: int = Field(default=1024, ge=16, le=4096)
+
+
+class ArenaBattleBody(BaseModel):
+    prompt: str = Field(min_length=1, max_length=8000)
+    model_a: str = Field(min_length=1, max_length=200)
+    model_b: str = Field(min_length=1, max_length=200)
+    temperature: float = 0.7
+    max_tokens: int = Field(default=1024, ge=16, le=4096)
+
+
+class ArenaVoteBody(BaseModel):
+    prompt: str = Field(min_length=1, max_length=8000)
+    model_x: str = Field(min_length=1, max_length=200)
+    model_y: str = Field(min_length=1, max_length=200)
+    winner: str = Field(pattern="^(x|y|tie)$")
+
+
 def _ensure_memberships(db: Database, settings: Settings) -> None:
     signals = db.query_one("SELECT COUNT(*) AS n FROM signals")
     entries = db.query_one("SELECT COUNT(*) AS n FROM channel_entries")
@@ -137,6 +168,12 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         if str(response.headers.get("content-type", "")).startswith("text/html"):
             response.headers["Cache-Control"] = "no-cache"
         return response
+
+    # the workbench snapshot is megabytes of JSON: compress it so a slow link
+    # (or an SSH tunnel) does not dominate the first paint
+    from fastapi.middleware.gzip import GZipMiddleware
+
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
 
     def require_admin(request: Request, authorization: str | None = Header(default=None)) -> None:
         # a local demo install is single-user: writes from the loopback interface
@@ -341,6 +378,58 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         if parsed is None:
             raise HTTPException(status_code=502, detail="model endpoint did not answer")
         return {"ok": True, "model": eff["model"]}
+
+    @app.get("/api/arena/models")
+    def arena_models() -> dict[str, Any]:
+        eff = model_settings.effective(settings)
+        return {
+            "enabled": eff["enabled"],
+            "base_url": eff["base_url"],
+            "models": model_settings.models(settings),
+            "lmring_url": settings.arena_lmring_url,
+        }
+
+    @app.post("/api/arena/chat", dependencies=[Depends(require_admin)])
+    def arena_chat(body: ArenaChatBody) -> dict[str, Any]:
+        try:
+            return arena.chat_once(
+                settings,
+                body.model,
+                body.prompt,
+                temperature=body.temperature,
+                max_tokens=body.max_tokens,
+            )
+        except arena.ArenaError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    @app.post("/api/arena/battle", dependencies=[Depends(require_admin)])
+    def arena_battle(body: ArenaBattleBody) -> dict[str, Any]:
+        try:
+            return arena.battle(
+                settings,
+                body.prompt,
+                body.model_a,
+                body.model_b,
+                temperature=body.temperature,
+                max_tokens=body.max_tokens,
+            )
+        except arena.ArenaError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    @app.post("/api/arena/vote", dependencies=[Depends(require_admin)])
+    def arena_vote(body: ArenaVoteBody) -> dict[str, Any]:
+        vote_id = arena.record_vote(
+            db, body.prompt, body.model_x, body.model_y, body.winner
+        )
+        return {"vote_id": vote_id}
+
+    @app.get("/api/arena/leaderboard")
+    def arena_leaderboard() -> dict[str, Any]:
+        row = db.query_one("SELECT COUNT(*) AS n FROM arena_votes")
+        return {
+            "leaderboard": arena.leaderboard(db),
+            "total": int(row["n"]) if row else 0,
+        }
 
     @app.get("/api/channels")
     def channels() -> dict[str, Any]:
@@ -560,25 +649,38 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         return resolve(url, settings)
 
     @app.get("/api/boards/{kind}")
-    def board_payload(kind: str) -> dict[str, Any]:
+    def board_payload(kind: str, request: Request) -> Response:
         try:
-            return get_board(kind, settings)
+            return cached_json(get_board(kind, settings), request)
         except BoardError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.get("/api/products")
-    def product_board() -> dict[str, Any]:
+    def product_board(request: Request) -> Response:
         try:
-            return get_board("software", settings)
+            return cached_json(get_board("software", settings), request)
         except BoardError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.get("/api/hardware")
-    def hardware_board() -> dict[str, Any]:
+    def hardware_board(request: Request) -> Response:
         try:
-            return get_board("hardware", settings)
+            return cached_json(get_board("hardware", settings), request)
         except BoardError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    def cached_json(payload: Any, request: Request, ttl: int = 600) -> Response:
+        """JSON with an ETag: a client that already holds this payload gets 304.
+
+        This is what keeps the local cache cheap to refresh: unchanged data
+        costs one header round trip, and only a changed payload is sent again.
+        """
+        body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
+        etag = f'"{hashlib.sha256(body).hexdigest()[:32]}"'
+        headers = {"ETag": etag, "Cache-Control": f"public, max-age={ttl}"}
+        if request.headers.get("if-none-match") == etag:
+            return Response(status_code=304, headers=headers)
+        return Response(content=body, media_type="application/json", headers=headers)
 
     def cached_asset(payload: bytes, media_type: str) -> Response:
         digest = hashlib.sha256(payload).hexdigest()
@@ -634,6 +736,321 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     def insights_products() -> dict[str, Any]:
         payload = get_board("software", settings)
         return {"products": payload.get("products") or []}
+
+    # Release timeline: model launches found in the signal feed, merged with
+    # Hugging Face models that are both new and trending. The signals table
+    # carries no model field, so a title only counts when it has a release
+    # verb and a model-ish token and no opinion/interview phrasing; otherwise
+    # "某总裁呼吁加速立法" and "发布会回顾" slip in.
+    _hf_recent_cache: dict[str, Any] = {"at": 0.0, "rows": []}
+
+    def _hf_recent_models() -> list[dict[str, Any]]:
+        """Top trending HF repos with their creation date (30 min cache).
+
+        HF's createdAt feed is dominated by zero-signal uploads, so the
+        trending list filtered by date is the honest way to get releases.
+        """
+        if time.time() - float(_hf_recent_cache["at"]) < 1800:
+            return _hf_recent_cache["rows"]  # type: ignore[return-value]
+        endpoint = (os.environ.get("HF_ENDPOINT") or "https://huggingface.co").rstrip("/")
+        fields = ["author", "createdAt", "likes", "downloads", "trendingScore", "pipeline_tag"]
+        query = urllib.parse.urlencode(
+            [("sort", "trendingScore"), ("direction", "-1"), ("limit", "100")]
+            + [("expand[]", field) for field in fields]
+        )
+        request = urllib.request.Request(
+            f"{endpoint}/api/models?{query}",
+            headers={"User-Agent": "Discovery-One/1.0"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=20) as response:
+                data = json.loads(response.read())
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+            # HF is slow at times (8-35 s measured); keep serving the last good
+            # list rather than an empty board, and retry on the next request
+            log.warning("HF recent models unavailable: %s", exc)
+            return _hf_recent_cache["rows"]  # type: ignore[return-value]
+        rows: list[dict[str, Any]] = []
+        for item in data if isinstance(data, list) else []:
+            repo = str(item.get("id") or "")
+            created = str(item.get("createdAt") or "")
+            if not repo or not created:
+                continue
+            rows.append(
+                {
+                    "repo": repo,
+                    "createdAt": created[:10],
+                    "likes": int(item.get("likes") or 0),
+                    "downloads": int(item.get("downloads") or 0),
+                    "trending": float(item.get("trendingScore") or 0),
+                    "task": str(item.get("pipeline_tag") or ""),
+                }
+            )
+        _hf_recent_cache.update(at=time.time(), rows=rows)
+        return rows
+
+    def _warm_hf() -> None:
+        """Fill the HF cache at startup so the first 模型 / 时间线 open is fast."""
+        try:
+            _hf_recent_models()
+        except Exception:  # noqa: BLE001 - warm-up must never take the API down
+            log.warning("HF warm-up failed", exc_info=True)
+
+    threading.Thread(target=_warm_hf, daemon=True).start()
+
+    @app.get("/api/insights/timeline")
+    def insights_timeline(request: Request, days: int = Query(default=60, ge=1, le=365)) -> Response:
+        release_re = re.compile(
+            r"(发布|推出|上线|开源|公布|亮相|登场|is live|goes live|now live|now available|"
+            r"open.?sourc|release|launch|introduc|unveil|announc|ships?)",
+            re.I,
+        )
+        model_re = re.compile(
+            r"(模型|大模型|LLM|(?<![A-Za-z0-9])"
+            r"(?:GPT|Claude|Gemini|GLM|Kimi|Qwen|DeepSeek|Llama|Mistral|Grok|MiMo|MiniMax|"
+            r"Sora|Veo|MedGemma|Gemma|Phi|Seedance|Seedream|Wan|Opus|Sonnet|Haiku|o[1-9])"
+            r"(?![A-Za-z0-9]))",
+            re.I,
+        )
+        noise_re = re.compile(
+            r"([？?]|如何|为何|为什么|是否|会不会|解读|盘点|综述|榜单|排行|评测|对比|教程|指南|"
+            r"呼吁|警告|担忧|认为|表示|称|发布会|财报|股价|融资|裁员|立法|监管|"
+            r"复盘|观察|思考|谁在|partnership|explorer|hackathon|kaggle|likely)",
+            re.I,
+        )
+        family_re = re.compile(
+            r"(?<![A-Za-z0-9])(GPT|Claude|Gemini|GLM|Kimi|Qwen|DeepSeek|Llama|Mistral|Grok|"
+            r"MiMo|MiniMax|Sora|Veo|MedGemma|Gemma|Phi|Seedance|Seedream|ZAYA|Nano Banana|Fable|Opus|"
+            r"Sonnet|Haiku)(?![A-Za-z0-9])",
+            re.I,
+        )
+        cutoff = int(time.time()) - days * 86400
+        cutoff_date = datetime.fromtimestamp(cutoff, tz=timezone.utc).strftime("%Y-%m-%d")
+        rows = db.query(
+            """
+            SELECT s.title, s.url, s.published_at,
+                   COALESCE(src.name, s.source_id) AS source
+            FROM signals s
+            LEFT JOIN sources src ON src.source_id = s.source_id
+            WHERE s.published_at >= ?
+            ORDER BY s.published_at DESC
+            LIMIT 1200
+            """,
+            (cutoff,),
+        )
+        items: list[dict[str, Any]] = []
+        seen_days: dict[str, list[int]] = {}
+        # oldest first: the earliest story of a launch is the announcement,
+        # the later ones are coverage
+        for row in reversed(rows):
+            title = str(row.get("title") or "").strip()
+            if not title or noise_re.search(title):
+                continue
+            if not release_re.search(title) or not model_re.search(title):
+                continue
+            stamp = int(row["published_at"])
+            # a few feeds hand in milliseconds; seconds stay as-is
+            if stamp > 10_000_000_000:
+                stamp //= 1000
+            date = datetime.fromtimestamp(stamp, tz=timezone.utc).strftime("%Y-%m-%d")
+            family = family_re.search(title)
+            # Several outlets cover one launch, and the official post usually
+            # lands a day or two before the coverage. Key on model family plus
+            # its version, then drop any later story within a week of the
+            # earliest one, so the timeline reads as events, not articles.
+            if family:
+                version = re.search(r"\d+(?:\.\d+)?", title[family.end() : family.end() + 16])
+                key = f"{family.group(1).lower()}:{version.group(0) if version else date}"
+            else:
+                key = re.sub(r"[\W_]+", "", title.lower())[:48]
+            day = int(datetime.strptime(date, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp())
+            if any(abs(day - other) <= 7 * 86400 for other in seen_days.get(key, ())):
+                continue
+            seen_days.setdefault(key, []).append(day)
+            items.append(
+                {
+                    "date": date,
+                    "title": title,
+                    "url": row.get("url") or "",
+                    "source": row.get("source") or "",
+                    "kind": "news",
+                    "detail": "",
+                }
+            )
+        try:
+            hf_rows = _hf_recent_models()
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError, TypeError) as exc:
+            log.warning("HF recent models unavailable: %s", exc)
+            hf_rows = []
+        # Quantisations, merges and finetunes inherit the base model's likes,
+        # so they drown out actual releases; keep first-party repos only.
+        derivative_re = re.compile(
+            r"(gguf|awq|gptq|exl2|bnb|qlora|lora|abliterated|uncensored|heretic|distill|"
+            r"comfy|quant|basalt|strata|unbound|dealign|gsq|rco|mtp|fp8|fp16|bf16|swift)",
+            re.I,
+        )
+        hf_items: list[dict[str, Any]] = []
+        for item in hf_rows:
+            created = item.get("createdAt") or ""
+            repo = str(item.get("repo") or "")
+            if created < cutoff_date or int(item.get("likes") or 0) < 100:
+                continue
+            if derivative_re.search(repo):
+                continue
+            hf_items.append(
+                {
+                    "date": created,
+                    "title": repo,
+                    "url": f"https://huggingface.co/{repo}",
+                    "source": "Hugging Face",
+                    "kind": "hf",
+                    "detail": (
+                        f"{item.get('task') or '新模型'} · ♥ {item.get('likes')}"
+                        f" · ↓ {item.get('downloads')}"
+                    ),
+                }
+            )
+        # at most two HF releases per day, otherwise one busy day fills the list
+        per_day: dict[str, int] = {}
+        picked: list[dict[str, Any]] = []
+        for item in sorted(hf_items, key=lambda it: it["date"], reverse=True):
+            if per_day.get(item["date"], 0) >= 2:
+                continue
+            per_day[item["date"]] = per_day.get(item["date"], 0) + 1
+            picked.append(item)
+            if len(picked) >= 30:
+                break
+        items.extend(picked)
+        board = load_board(settings) or {}
+        items.sort(key=lambda it: (it.get("date") or "", it.get("kind") != "hf"), reverse=True)
+        return cached_json(
+            {
+                "items": items[:60],
+                "count": len(items),
+                "days": days,
+                "generated_at": board.get("generatedAt") or "",
+            },
+            request,
+        )
+
+    # not /api/insights/models: that path is the older AA leaderboard shim
+    @app.get("/api/insights/hf-models")
+    def insights_hf_models(request: Request, days: int = Query(default=60, ge=1, le=365)) -> Response:
+        """Hugging Face's trending models, split into newest releases and hottest.
+
+        The trending list is the only HF feed with signal: the createdAt feed is
+        mostly zero-like uploads. Derivative repos (quantisations, merges) are
+        dropped from the newest list because they inherit the base model's likes.
+        """
+        try:
+            rows = _hf_recent_models()
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError, TypeError) as exc:
+            log.warning("HF recent models unavailable: %s", exc)
+            rows = []
+        derivative_re = re.compile(
+            r"(gguf|awq|gptq|exl2|bnb|qlora|lora|abliterated|uncensored|heretic|distill|"
+            r"comfy|quant|basalt|strata|unbound|dealign|gsq|rco|mtp|fp8|fp16|bf16|swift)",
+            re.I,
+        )
+        cutoff_date = (
+            datetime.now(timezone.utc) - timedelta(days=days)
+        ).strftime("%Y-%m-%d")
+
+        def entry(row: dict[str, Any]) -> dict[str, Any]:
+            repo = str(row.get("repo") or "")
+            return {
+                "repo": repo,
+                "name": repo.split("/")[-1],
+                "owner": repo.split("/")[0],
+                "url": f"https://huggingface.co/{repo}",
+                "createdAt": row.get("createdAt") or "",
+                "likes": row.get("likes") or 0,
+                "downloads": row.get("downloads") or 0,
+                "trending": row.get("trending") or 0,
+                "task": row.get("task") or "",
+            }
+
+        fresh = [
+            row
+            for row in rows
+            if (row.get("createdAt") or "") >= cutoff_date
+            and not derivative_re.search(str(row.get("repo") or ""))
+        ]
+        fresh.sort(key=lambda row: (row.get("createdAt") or "", row.get("likes") or 0), reverse=True)
+        return cached_json(
+            {
+                "fresh": [entry(row) for row in fresh[:40]],
+                "trending": [entry(row) for row in rows[:20]],
+                "days": days,
+                "source_url": "https://huggingface.co/models?sort=trending",
+                # the cache's own timestamp: stable while the list is unchanged,
+                # so the ETag (and the client's copy) only moves on new data
+                "generated_at": (
+                    datetime.fromtimestamp(float(_hf_recent_cache["at"]), tz=timezone.utc).isoformat(
+                        timespec="seconds"
+                    )
+                    if rows
+                    else ""
+                ),
+            },
+            request,
+        )
+
+    @app.get("/api/insights/tech")
+    def insights_tech(request: Request, limit: int = Query(default=60, ge=1, le=200)) -> Response:
+        """Papers and technical articles for the 技术 board.
+
+        paperswithcode task pages come in as content_type='paper' but are not
+        papers, so they are dropped by URL. Technical articles are article
+        signals whose title carries a technical term.
+        """
+        tech_re = re.compile(
+            r"(训练|推理|微调|量化|蒸馏|架构|框架|部署|算力|芯片|GPU|开源|智能体|多模态|"
+            r"上下文|注意力|Transformer|MoE|RAG|向量|评测|基准|数据集|agent|benchmark)",
+            re.I,
+        )
+        rows = db.query(
+            """
+            SELECT s.title, s.url, s.published_at, s.content_type,
+                   COALESCE(src.name, s.source_id) AS source
+            FROM signals s
+            LEFT JOIN sources src ON src.source_id = s.source_id
+            WHERE s.content_type IN ('paper', 'article')
+              AND s.url NOT LIKE '%paperswithcode%'
+            ORDER BY s.published_at DESC
+            LIMIT 1500
+            """
+        )
+        papers: list[dict[str, Any]] = []
+        articles: list[dict[str, Any]] = []
+        for row in rows:
+            title = str(row.get("title") or "").strip()
+            if not title:
+                continue
+            stamp = int(row["published_at"])
+            if stamp > 10_000_000_000:
+                stamp //= 1000
+            entry = {
+                "date": datetime.fromtimestamp(stamp, tz=timezone.utc).strftime("%Y-%m-%d"),
+                "title": title,
+                "url": row.get("url") or "",
+                "source": row.get("source") or "",
+            }
+            if row.get("content_type") == "paper":
+                if len(papers) < limit:
+                    papers.append(entry)
+            elif tech_re.search(title) and len(articles) < limit:
+                articles.append(entry)
+        return cached_json(
+            {
+                "papers": papers,
+                "articles": articles,
+                "generated_at": max(
+                    (entry["date"] for entry in papers + articles), default=""
+                ),
+            },
+            request,
+        )
 
     @app.post("/api/onboarding/probe", dependencies=[Depends(require_admin)])
     def onboarding_probe(body: ProbeRequest) -> dict[str, Any]:
@@ -738,7 +1155,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     @app.get("/data/discovery-one.json")
     @app.get("/app/data/discovery-one.json")
-    def snapshot_data(static: bool = False) -> Response:
+    def snapshot_data(request: Request, static: bool = False) -> Response:
         """The workbench snapshot, with the collection's newest records merged in.
 
         The baked file freezes at image build time; where the collection
@@ -767,12 +1184,67 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             if merged is not None:
                 entry["data"] = json.dumps(merged, ensure_ascii=False, separators=(",", ":")).encode()
         if entry["data"]:
-            return Response(
-                content=entry["data"],
-                media_type="application/json",
-                headers={"Cache-Control": f"public, max-age={ttl}"},
-            )
+            etag = f'"{hashlib.sha256(entry["data"]).hexdigest()[:32]}"'
+            headers = {"ETag": etag, "Cache-Control": f"public, max-age={ttl}"}
+            if request.headers.get("if-none-match") == etag:
+                return Response(status_code=304, headers=headers)
+            return Response(content=entry["data"], media_type="application/json", headers=headers)
         return serve_data("discovery-one")
+
+    @app.get("/api/snapshot-meta")
+    def snapshot_meta(request: Request) -> Response:
+        """The snapshot without its stories, built from the live database.
+
+        Since the menu change no board reads the story list (the reader is
+        gone), so the app only needs sources, channels, delivery and counts:
+        tens of KB instead of the baked file's megabytes, and fresh.
+        """
+        import time as _time
+        from zoneinfo import ZoneInfo
+
+        from .snapshot import (
+            SCHEMA,
+            VERSION,
+            _channels,
+            _delivery,
+            _source_groups,
+            mcp_tools,
+            skill_manifest,
+        )
+
+        entry = live_cache.setdefault("meta", {"at": 0.0, "data": b""})
+        if _time.time() - float(entry["at"]) > 120 or not entry["data"]:
+            now = int(_time.time() * 1000)
+            manifest = skill_manifest()
+            meta = {
+                "schema": SCHEMA,
+                "version": VERSION,
+                "generated_at": datetime.now(ZoneInfo(settings.tz)).isoformat(timespec="seconds"),
+                "snapshot_date": datetime.now(ZoneInfo(settings.tz)).strftime("%Y-%m-%d"),
+                "counts": {
+                    "signals": int(db.query_one("SELECT COUNT(*) AS n FROM signals")["n"]),
+                    "sources": int(db.query_one("SELECT COUNT(*) AS n FROM sources")["n"]),
+                    "channels": int(db.query_one("SELECT COUNT(*) AS n FROM channels")["n"]),
+                },
+                "channels": _channels(db, settings, now, set()),
+                "sources": _source_groups(db, settings, now),
+                "delivery": _delivery(db, settings),
+                "mcp": {"endpoint": "/mcp", "tools": mcp_tools()},
+                "skill": {
+                    "name": manifest["name"],
+                    "version": manifest["version"],
+                    "endpoint": manifest["endpoint"],
+                    "scopes": manifest["scopes"],
+                    "manifest": "/api/skill/manifest",
+                },
+            }
+            entry["data"] = json.dumps(meta, ensure_ascii=False, separators=(",", ":")).encode()
+            entry["at"] = _time.time()
+        etag = f'"{hashlib.sha256(entry["data"]).hexdigest()[:32]}"'
+        headers = {"ETag": etag, "Cache-Control": "public, max-age=120"}
+        if request.headers.get("if-none-match") == etag:
+            return Response(status_code=304, headers=headers)
+        return Response(content=entry["data"], media_type="application/json", headers=headers)
 
     @app.get("/data/live-view/{record_id}")
     def live_view_data(record_id: str) -> Response:

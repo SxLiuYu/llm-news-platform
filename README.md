@@ -208,8 +208,11 @@ make api
 | Webhook 推送 | `WEBHOOK_URL` |
 | 邮件推送 | `SMTP_HOST`、`SMTP_PORT`、`SMTP_FROM`、`SMTP_TO`，以及服务所需的认证配置 |
 | 调度时间 | `TZ`、`DAILY_CRON` |
+| 对战试用场与LMRing 外链 | `ARENA_LMRING_URL` |
 
 模型配置使用兼容 OpenAI 的接口，也可在工作台设置页保存。未配置模型时，系统使用本地规则与演示评分，可体验完整流程；这些分数不代表模型评估结果。
+
+对战试用场的使用方式、接口与 LMRing 接入步骤见 [对战试用场文档](docs/arena.md)。
 
 默认调度为 `Asia/Shanghai` 时区每天 `08:00`，周报在周一的管线运行中生成。也可以手动生成周报：
 

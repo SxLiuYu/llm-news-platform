@@ -46,6 +46,7 @@ INDEXES = (
     "CREATE INDEX ix_signal_scores_signal ON signal_scores (signal_id, prompt_version)",
     "CREATE INDEX ix_clusters_last_seen ON clusters (last_seen)",
     "CREATE INDEX ix_cluster_members_signal ON cluster_members (signal_id)",
+    "CREATE INDEX ix_arena_votes_created ON arena_votes (created_at)",
 )
 
 

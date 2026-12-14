@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 import urllib.error
 import urllib.parse
@@ -26,6 +27,17 @@ from .util import load_json
 
 TIMEOUT = 15
 CN_TZ = timezone(timedelta(hours=8))
+
+
+def _hf_api() -> str:
+    """Hugging Face API base.
+
+    ``huggingface.co`` is unreachable from some networks; set ``HF_ENDPOINT``
+    to a mirror (e.g. ``https://hf-mirror.com``) to move the API calls there.
+    The links shown on the board stay on huggingface.co.
+    """
+    base = (os.environ.get("HF_ENDPOINT") or "https://huggingface.co").rstrip("/")
+    return f"{base}/api"
 
 HF_BENCHMARKS = (
     ("swe", "SWE-bench Verified", "SWE-bench/SWE-bench_Verified", "解决率 %"),
@@ -121,7 +133,7 @@ def fetch_benchmark(key: str, name: str, dataset: str, metric: str) -> dict[str,
         "error": "",
     }
     try:
-        data = _get_json(f"https://huggingface.co/api/datasets/{dataset}/leaderboard")
+        data = _get_json(f"{_hf_api()}/datasets/{dataset}/leaderboard")
         if not isinstance(data, list):
             raise ValueError("榜单接口没有返回列表")
         for item in data:
@@ -155,7 +167,7 @@ def fetch_benchmark_sizes(boards: list[dict[str, Any]]) -> None:
 
     def read(model_id: str) -> tuple[str, float | None]:
         try:
-            item = _get_json(f"https://huggingface.co/api/models/{model_id}", params={"expand[]": "safetensors"})
+            item = _get_json(f"{_hf_api()}/models/{model_id}", params={"expand[]": "safetensors"})
             total = (item.get("safetensors") or {}).get("total")
             return model_id, round(float(total) / 1e9, 2) if total is not None else None
         except (urllib.error.URLError, TimeoutError, OSError, ValueError, TypeError):
@@ -237,7 +249,7 @@ def fetch_hf_new() -> dict[str, Any]:
         try:
             expand = ["author", "createdAt", "likes", "trendingScore"] + (["downloads"] if kind != "spaces" else [])
             data = _get_json(
-                f"https://huggingface.co/api/{path}",
+                f"{_hf_api()}/{path}",
                 params={"sort": "createdAt", "direction": "-1", "limit": 100, "expand[]": expand},
             )
             if not isinstance(data, list):
@@ -293,7 +305,7 @@ def fetch_hf_trending(limit: int = 12) -> dict[str, Any]:
     }
     try:
         data = _get_json(
-            "https://huggingface.co/api/models",
+            f"{_hf_api()}/models",
             params={
                 "sort": "trendingScore",
                 "direction": "-1",
@@ -471,12 +483,149 @@ def fetch_market_history(codes: list[str] | None = None) -> dict[str, Any]:
     return board
 
 
+LIVEBENCH_BASE = "https://livebench.ai"
+LIVEBENCH_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36"
+LIVEBENCH_SUITES = (
+    ("long_agentic", "长程智能体", "Long Agentic"),
+    ("reasoning", "推理", "Reasoning"),
+    ("coding", "编码", "Coding"),
+    ("browser", "浏览器操作", "Browser"),
+    ("data_analysis", "数据分析", "Data Analysis"),
+    ("research", "研究", "Research"),
+    ("design", "设计", "Design"),
+)
+
+
+def _livebench_text(path: str) -> str:
+    request = urllib.request.Request(
+        f"{LIVEBENCH_BASE}/{path.lstrip('/')}",
+        headers={"User-Agent": LIVEBENCH_UA, "Accept": "*/*"},
+    )
+    with urllib.request.urlopen(request, timeout=TIMEOUT + 20) as response:
+        return response.read().decode("utf-8", errors="replace")
+
+
+def _release_date(value: str) -> str:
+    return f"{value[:4]}-{value[4:6]}-{value[6:]}" if len(value) == 8 else value
+
+
+def _livebench_release() -> tuple[str, list[str]]:
+    """The newest 2.0 release id and every release before it.
+
+    LiveBench ships its results under ``data/<YYYYMMDD>/`` and lists every
+    release in the site bundle. Each release is a fresh set of questions, so
+    the release id is also the leaderboard's "questions updated on" date.
+    """
+    html = _livebench_text("")
+    match = re.search(r"static/js/main\.[a-z0-9]+\.js", html)
+    if not match:
+        raise ValueError("LiveBench 页面里没有找到脚本")
+    script = match.group(0)
+    bundle = _livebench_text(script)
+    releases = re.search(r"\b\w+=\[(\"20\d{6}\"(?:,\"20\d{6}\")*)\]", bundle)
+    if not releases:
+        raise ValueError("LiveBench 脚本里没有找到发布列表")
+    ids = re.findall(r"\"(20\d{6})\"", releases.group(1))
+    if not ids:
+        raise ValueError("LiveBench 发布列表为空")
+    return max(ids), ids
+
+
+def fetch_livebench() -> dict[str, Any]:
+    """LiveBench 2.0: a contamination-free benchmark whose questions change every release.
+
+    Scores are the mean task score per suite (0-100) from one run, as the site
+    publishes them in ``table.csv``. ``breakdown.json`` says which parts and
+    how many tasks make up each suite, which is what lets the board show the
+    questions themselves rotate.
+    """
+    board: dict[str, Any] = {
+        "key": "livebench",
+        "name": "LiveBench 2.0",
+        "metric": "平均任务得分 %",
+        "sourceUrl": f"{LIVEBENCH_BASE}/",
+        "updatedAt": "",
+        "release": "",
+        "releases": [],
+        "suites": [],
+        "rows": [],
+        "error": "",
+    }
+    import csv
+    import io
+
+    try:
+        release, release_ids = _livebench_release()
+        board["release"] = _release_date(release)
+        rows = list(csv.DictReader(io.StringIO(_livebench_text(f"data/{release}/table.csv"))))
+        if not rows:
+            raise ValueError("table.csv 为空")
+        categories = json.loads(_livebench_text(f"data/{release}/categories.json"))
+        breakdown = json.loads(_livebench_text(f"data/{release}/breakdown.json"))
+        weights = (categories or {}).get("_overall_weights") or {}
+        for key, label, group in LIVEBENCH_SUITES:
+            parts = (breakdown.get(group) or {}).get("parts") or []
+            board["suites"].append(
+                {
+                    "key": key,
+                    "label": label,
+                    "name": group,
+                    "weight": weights.get(group),
+                    "tasks": sum(int(part.get("tasks") or 0) for part in parts),
+                    "parts": [
+                        {"name": part.get("name"), "gloss": part.get("gloss"), "tasks": part.get("tasks")}
+                        for part in parts
+                    ],
+                }
+            )
+        for row in rows:
+            model = str(row.get("model") or "").strip()
+            if not model:
+                continue
+            scores = {key: row.get(key) for key, _, _ in LIVEBENCH_SUITES}
+            try:
+                overall = sum(
+                    float(scores[key]) * float(weights.get(group) or 0)
+                    for key, _, group in LIVEBENCH_SUITES
+                    if scores[key] not in (None, "", "-")
+                ) / sum(float(value) for value in weights.values() if value)
+            except (TypeError, ValueError, ZeroDivisionError):
+                overall = None
+            board["rows"].append(
+                {
+                    "rank": None,
+                    "name": model,
+                    "modelId": model,
+                    "value": round(overall, 1) if overall is not None else None,
+                    "scores": scores,
+                    "url": f"{LIVEBENCH_BASE}/",
+                }
+            )
+        board["rows"] = [row for row in board["rows"] if row["value"] is not None]
+        board["rows"].sort(key=lambda row: row["value"], reverse=True)
+        for rank, row in enumerate(board["rows"], start=1):
+            row["rank"] = rank
+        if not board["rows"]:
+            raise ValueError("没有有效成绩")
+        # the release list is the board's own change log: one entry per
+        # round of questions the benchmark has published
+        board["releases"] = [_release_date(value) for value in release_ids]
+        board["updatedAt"] = now_iso()
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError, TypeError) as exc:
+        board["error"] = str(exc)
+    return board
+
+
 def build_board(settings: Settings | None = None) -> dict[str, Any]:
+    from .aaleaderboard import fetch_aa_leaderboard
+
     benchmarks = [fetch_benchmark(*spec) for spec in HF_BENCHMARKS]
     fetch_benchmark_sizes(benchmarks)
     return {
         "generatedAt": now_iso(),
         "benchmarks": benchmarks,
+        "livebench": fetch_livebench(),
+        "leaderboard": fetch_aa_leaderboard(),
         "github": fetch_github(),
         "hfNew": fetch_hf_new(),
         "hfTrending": fetch_hf_trending(),
@@ -491,6 +640,14 @@ def keep_last_good(payload: dict[str, Any], old: dict[str, Any] | None) -> dict[
     if not old:
         return payload
     merged = dict(payload)
+    # LiveBench rotates its questions per release; a failed refresh keeps the
+    # last release on the board and says so instead of blanking the card
+    livebench = payload.get("livebench") or {}
+    if not livebench.get("rows") and (old.get("livebench") or {}).get("rows"):
+        merged["livebench"] = {**old["livebench"], "error": livebench.get("error") or "refresh failed"}
+    leaderboard = payload.get("leaderboard") or {}
+    if not leaderboard.get("models") and (old.get("leaderboard") or {}).get("models"):
+        merged["leaderboard"] = {**old["leaderboard"], "error": leaderboard.get("error") or "refresh failed"}
     old_benchmarks = {row.get("key"): row for row in old.get("benchmarks") or []}
     merged["benchmarks"] = [
         old_benchmarks.get(row["key"], row) if not row["rows"] and old_benchmarks.get(row["key"], {}).get("rows") else row

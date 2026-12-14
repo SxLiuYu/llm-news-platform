@@ -1,53 +1,34 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CATS, type Article, type CatId } from "../articles";
-import { CHANNELS } from "../channels";
-import type { InsightsPage } from "../content";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { createInteractive } from "../lib/interactive";
-import { registerArticles, registerViews } from "../library";
 import { apiPost } from "../lib/api";
-import {
-  loadCatArticles,
-  loadSnapshot,
-  toArticles,
-  toChannels,
-  toGroups,
-  toIntros,
-  type Snapshot,
-  type SnapshotArticle,
-} from "../data/snapshot";
+import { loadSnapshotMeta, toGroups, toIntros, type SnapshotMeta } from "../data/snapshot";
 import { CHANNEL_INTROS, SOURCE_GROUPS } from "../sources";
-import { ArticleList } from "./ArticleList";
 import { Backdrop } from "./Backdrop";
-import { BoardPlaceholder } from "./BoardPlaceholder";
-import { DailyBoard } from "./DailyBoard";
 import { Sidebar } from "./Sidebar";
 import { Tip } from "./Tip";
 import s from "./DiscoveryOneApp.module.css";
 
-// first paint is the daily board; the reader (and its math renderer) and the
-// secondary boards load on demand so their code stays off the critical path
-const Reader = lazy(() => import("./Reader").then((m) => ({ default: m.Reader })));
+// the boards load on demand so their code stays off the critical path
 const InsightsBoard = lazy(() => import("./InsightsBoard").then((m) => ({ default: m.InsightsBoard })));
+const TechBoard = lazy(() => import("./TechBoard").then((m) => ({ default: m.TechBoard })));
+const ArenaBoard = lazy(() => import("./ArenaBoard").then((m) => ({ default: m.ArenaBoard })));
 const PushBoard = lazy(() => import("./PushBoard").then((m) => ({ default: m.PushBoard })));
 const SettingsBoard = lazy(() => import("./SettingsBoard").then((m) => ({ default: m.SettingsBoard })));
 const SourcesBoard = lazy(() => import("./SourcesBoard").then((m) => ({ default: m.SourcesBoard })));
 
-/** The app: the sidebar on the left; 日报, 平台聚合 and 频道 are its live boards */
+/**
+ * The app: the sidebar on the left, one board on the right. The menu is flat:
+ * 模型 / 榜单 / 时间线 / 技术 / 产品 / 训练场, then the tools 订阅 / 推送 & 接口 / 设置.
+ */
 export function DiscoveryOneApp() {
   const root = useRef<HTMLDivElement>(null);
-  // nothing is open until a real story is clicked: the reading column stays blank
-  const [sel, setSel] = useState("");
-  const [board, setBoard] = useState("daily");
-  const [insightsPage, setInsightsPage] = useState<InsightsPage>("models");
-  const [channelId, setChannelId] = useState<string>(CHANNELS[0].id);
-  const [platformId, setPlatformId] = useState<CatId>("article");
-  // what the 订阅 board switches on lives here: the boards and the sidebar's folds all read it
+  const [board, setBoard] = useState("models");
+  // what the 订阅 board switches on lives here
   const [groups, setGroups] = useState(SOURCE_GROUPS);
   const [intros, setIntros] = useState(CHANNEL_INTROS);
 
-  // the live snapshot, when the page is served (or built) with one
-  const [data, setData] = useState<Snapshot | null>(null);
-  const dataRef = useRef<Snapshot | null>(null);
+  // the snapshot without its stories: sources, channels, delivery, counts
+  const [data, setData] = useState<SnapshotMeta | null>(null);
   // dev serves the collection database over /api/pipeline/live; when present
   // the sidebar's pipeline card follows a running job without a rebuild
   const [live, setLive] = useState<{
@@ -57,8 +38,6 @@ export function DiscoveryOneApp() {
     last_write: string | null;
     running: boolean;
   } | null>(null);
-  const arts = useMemo<Article[] | null>(() => (data ? toArticles(data) : null), [data]);
-  const chans = useMemo(() => (data ? toChannels(data) : CHANNELS), [data]);
 
   useEffect(() => {
     let alive = true;
@@ -82,54 +61,18 @@ export function DiscoveryOneApp() {
 
   useEffect(() => {
     let alive = true;
-    void loadSnapshot().then((snap) => {
+    void loadSnapshotMeta().then((snap) => {
       if (!alive || !snap) return;
-      const items = toArticles(snap);
-      registerArticles(items);
-      registerViews(snap.articles);
-      dataRef.current = snap;
       setData(snap);
       setGroups(toGroups(snap));
       setIntros(toIntros(snap));
-      if (snap.channels[0]) setChannelId(snap.channels[0].id);
     });
     return () => {
       alive = false;
     };
   }, []);
 
-  // the static mirror ships only the board's stories in the snapshot; fetch each
-  // channel feed right after first paint and fold it into the board and library
-  const mergeArticles = useCallback((incoming: SnapshotArticle[]) => {
-    const cur = dataRef.current;
-    if (!cur) return;
-    const seen = new Set(cur.articles.map((a) => a.id));
-    const add = incoming.filter((a) => !seen.has(a.id));
-    if (!add.length) return;
-    const next: Snapshot = { ...cur, articles: [...cur.articles, ...add] };
-    dataRef.current = next;
-    registerArticles(toArticles(next));
-    setData(next);
-  }, []);
-
-  useEffect(() => {
-    if (!data?.partial) return;
-    let alive = true;
-    for (const cat of CATS) {
-      void loadCatArticles(cat.id)
-        .then((items) => {
-          if (alive && items.length) mergeArticles(items);
-        })
-        .catch(() => {
-          /* a missing feed leaves that board as far as the snapshot carried it */
-        });
-    }
-    return () => {
-      alive = false;
-    };
-  }, [data?.partial, mergeArticles]);
-
-  const toggleSource = (cat: CatId, id: string) => {
+  const toggleSource = (cat: string, id: string) => {
     const item = groups.flatMap((g) => g.items).find((x) => x.id === id);
     const next = !item?.on;
     setGroups((gs) =>
@@ -141,7 +84,7 @@ export function DiscoveryOneApp() {
     // a static build has no /api and keeps the local state
     void apiPost(`/api/sources/${encodeURIComponent(id)}/toggle`, { enabled: next }).catch(() => {});
   };
-  const toggleGroup = (cat: CatId) => {
+  const toggleGroup = (cat: string) => {
     const group = groups.find((g) => g.cat === cat);
     const on = !group?.items.every((x) => x.on);
     setGroups((gs) =>
@@ -158,11 +101,6 @@ export function DiscoveryOneApp() {
     void apiPost(`/api/channels/${encodeURIComponent(id)}/subscribe`, { enabled: next }).catch(() => {});
   };
 
-  // only subscribed channels exist for 频道; 平台聚合 always keeps all eight platforms, subscribed or not
-  const subChannels = chans.filter((c) => intros.some((i) => i.id === c.id && i.on));
-  const chEff = subChannels.some((c) => c.id === channelId) ? channelId : (subChannels[0]?.id ?? "");
-  const platEff = CATS.some((c) => c.id === platformId) ? platformId : CATS[0].id;
-
   useEffect(() => {
     if (!root.current) return;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -170,70 +108,43 @@ export function DiscoveryOneApp() {
     return () => e.dispose();
   }, []);
 
-  // the sidebar's rows pick the board; the reader follows to that board's first story
+  // the sidebar's rows pick the board
   useEffect(() => {
     const on = (e: Event) => {
       const d = (e as CustomEvent<{ id: string }>).detail;
-      if (!d?.id) return;
-      setBoard(d.id);
-      if (d.id === "ov" || d.id === "ch") {
-        // opening a board lands on its first real story
-        const first =
-          d.id === "ch"
-            ? arts?.find((a) => chans[0]?.items.includes(a.id))
-            : arts?.find((a) => a.cat === platformId);
-        setSel(d.id === "ch" ? (chans[0] ? (first?.id ?? "") : "") : (first?.id ?? ""));
-      }
-      if (d.id === "ch") setChannelId(chans[0]?.id ?? CHANNELS[0].id);
+      if (d?.id) setBoard(d.id);
     };
     addEventListener("discovery-one-nav", on);
     return () => removeEventListener("discovery-one-nav", on);
-  }, [arts, chans]);
-
-  // a channel picked in the sidebar opens 频道 on that channel
-  useEffect(() => {
-    const on = (e: Event) => {
-      const d = (e as CustomEvent<{ id: string }>).detail;
-      const c = chans.find((x) => x.id === d?.id);
-      if (!c) return;
-      setBoard("ch");
-      setChannelId(c.id);
-      setSel(arts?.find((a) => c.items.includes(a.id))?.id ?? "");
-    };
-    addEventListener("discovery-one-channel", on);
-    return () => removeEventListener("discovery-one-channel", on);
-  }, [arts, chans]);
-
-  // a page picked under 数据看板 opens the board on that page
-  useEffect(() => {
-    const on = (e: Event) => {
-      const d = (e as CustomEvent<{ key: InsightsPage }>).detail;
-      if (!d?.key) return;
-      setInsightsPage(d.key);
-      setBoard("insights");
-    };
-    addEventListener("discovery-one-insights", on);
-    return () => removeEventListener("discovery-one-insights", on);
   }, []);
 
-  // a platform picked under 平台聚合 opens that board on that platform
-  useEffect(() => {
-    const on = (e: Event) => {
-      const d = (e as CustomEvent<{ id: CatId }>).detail;
-      if (!d?.id) return;
-      setBoard("ov");
-      setPlatformId(d.id);
-      setSel(arts?.find((a) => a.cat === d.id)?.id ?? "");
-    };
-    addEventListener("discovery-one-platform", on);
-    return () => removeEventListener("discovery-one-platform", on);
-  }, [arts]);
+  const content =
+    board === "models" || board === "ranks" || board === "timeline" || board === "products" ? (
+      <InsightsBoard page={board} />
+    ) : board === "tech" ? (
+      <TechBoard />
+    ) : board === "arena" ? (
+      <ArenaBoard />
+    ) : board === "src" ? (
+      <SourcesBoard
+        groups={groups}
+        intros={intros}
+        onToggle={toggleSource}
+        onToggleGroup={toggleGroup}
+        onSubscribe={subscribe}
+      />
+    ) : board === "push" ? (
+      <PushBoard snap={data} />
+    ) : board === "settings" ? (
+      <SettingsBoard />
+    ) : (
+      <InsightsBoard page="models" />
+    );
 
   return (
-    <div className={s.app} ref={root} data-ins-page={insightsPage}>
+    <div className={s.app} ref={root}>
       <Backdrop />
       <Sidebar
-        channels={subChannels}
         pipeline={
           data
             ? {
@@ -248,47 +159,7 @@ export function DiscoveryOneApp() {
             : null
         }
       />
-      <Suspense fallback={null}>
-        {board === "daily" ? (
-          <DailyBoard daily={data?.daily ?? null} stocks={data?.stocks} />
-        ) : board === "src" ? (
-          <SourcesBoard
-            groups={groups}
-            intros={intros}
-            onToggle={toggleSource}
-            onToggleGroup={toggleGroup}
-            onSubscribe={subscribe}
-          />
-        ) : board === "push" ? (
-          <PushBoard snap={data} />
-        ) : board === "insights" ? (
-          <InsightsBoard page={insightsPage} />
-        ) : board === "settings" ? (
-          <SettingsBoard />
-        ) : board === "ov" || board === "ch" ? (
-          <>
-            <ArticleList
-              key={board === "ov" ? `ov-${platEff ?? "none"}` : board}
-              channels={board === "ch" ? subChannels : undefined}
-              channelId={board === "ch" ? chEff : undefined}
-              cats={board === "ov" ? CATS : undefined}
-              platform={board === "ov" ? platEff : undefined}
-              articles={arts ?? undefined}
-              selected={sel}
-              onOpen={setSel}
-            />
-            {sel ? (
-              <Suspense fallback={<div className={s.emptyReader} role="region" aria-label="阅读视图加载中" />}>
-                <Reader id={sel} />
-              </Suspense>
-            ) : (
-              <div className={s.emptyReader} role="region" aria-label="阅读视图（尚未选择条目）" />
-            )}
-          </>
-        ) : (
-          <BoardPlaceholder id={board} />
-        )}
-      </Suspense>
+      <Suspense fallback={null}>{content}</Suspense>
       <Tip />
     </div>
   );

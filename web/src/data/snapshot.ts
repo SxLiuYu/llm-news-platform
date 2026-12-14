@@ -96,6 +96,10 @@ export type Snapshot = {
   partial?: boolean;
 };
 
+export type SnapshotMeta = Omit<Snapshot, "articles"> & {
+  articles?: SnapshotArticle[];
+};
+
 declare global {
   interface Window {
     __DISCOVERY_ONE_DATA__?: unknown;
@@ -111,12 +115,15 @@ export async function loadSnapshot(): Promise<Snapshot | null> {
   if (typeof window !== "undefined" && isSnapshot(window.__DISCOVERY_ONE_DATA__)) {
     return window.__DISCOVERY_ONE_DATA__;
   }
-  const tried: string[] = [];
+    const tried: string[] = [];
   try {
     // Try current dir first (for /app/index.html), then parent (for /index.html)
     for (const path of ["./data/discovery-one.json", "../data/discovery-one.json"]) {
       tried.push(path);
-      const res = await fetch(path, { cache: "no-store" });
+      // the API sends Cache-Control: public, max-age=120, so a reload inside
+      // that window is served from the browser instead of re-downloading the
+      // whole snapshot (megabytes over a slow link)
+      const res = await fetch(path);
       if (!res.ok) continue;
       const json: unknown = await res.json();
       if (isSnapshot(json)) return json;
@@ -126,6 +133,25 @@ export async function loadSnapshot(): Promise<Snapshot | null> {
   }
   console.warn(`[Discovery One] snapshot not found (tried ${tried.join(", ")}); showing demo content`);
   return null;
+}
+
+/**
+ * The snapshot without its stories: the app's boards read sources, channels,
+ * delivery and counts, and the story list (megabytes) has no reader any more.
+ * The API serves it with an ETag, so a reload that finds nothing new gets 304.
+ */
+export async function loadSnapshotMeta(): Promise<SnapshotMeta | null> {
+  try {
+    const res = await fetch("/api/snapshot-meta");
+    if (res.ok) {
+      const json: unknown = await res.json();
+      if (isSnapshot(json)) return json as SnapshotMeta;
+    }
+  } catch {
+    // no API on this host
+  }
+  // a static mirror only has the full file
+  return (await loadSnapshot()) as SnapshotMeta | null;
 }
 
 export function toArticle(a: SnapshotArticle): Article {
@@ -166,11 +192,11 @@ export async function loadCatArticles(cat: CatId): Promise<SnapshotArticle[]> {
   return [];
 }
 
-export function toChannels(s: Snapshot): Channel[] {
+export function toChannels(s: SnapshotMeta): Channel[] {
   return s.channels.map((c) => ({ id: c.id, label: c.label, tone: c.tone, items: c.items }));
 }
 
-export function toIntros(s: Snapshot): ChannelIntro[] {
+export function toIntros(s: SnapshotMeta): ChannelIntro[] {
   return s.channels.map((c) => ({
     id: c.id,
     label: c.label,
@@ -182,7 +208,7 @@ export function toIntros(s: Snapshot): ChannelIntro[] {
   }));
 }
 
-export function toGroups(s: Snapshot): SourceGroup[] {
+export function toGroups(s: SnapshotMeta): SourceGroup[] {
   return s.sources.groups.map((g) => ({
     cat: g.cat,
     items: g.items.map(

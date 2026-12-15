@@ -971,10 +971,10 @@ function ModelsBoardPage() {
   );
 }
 
-function ProductsPage() {
+function HardwareProductsPage() {
   const software = useApi<Products>("/api/products");
   const hardware = useApi<Products>("/api/hardware");
-  const [mode, setMode] = useState<"software" | "hardware">("software");
+  const [mode, setMode] = useState<"software" | "hardware">("hardware");
   const [category, setCategory] = useState("全部");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState("");
@@ -1033,7 +1033,9 @@ function ProductsPage() {
             </>
           )}
           <span className="pd-update-note">
-            每周更新 · {dateText(data?.generatedAt)}
+            {mode === "hardware"
+              ? `AI 硬件没有公开的自动数据来源，以下为 2026-12-07 核验的名单 · ${all.length} 个`
+              : `每周更新 · ${dateText(data?.generatedAt)}`}
           </span>
         </div>
         <input
@@ -1232,7 +1234,7 @@ export function InsightsBoard({ page = "models" }: { page?: PageKey }) {
           ) : (
             <BoardStatus dashboard={dashboard} industry={industry} />
           ))}
-        {page === "products" && <ProductsPage />}
+        {page === "products" && <HardwareProductsPage />}
       </motion.div>
     </div>
   );

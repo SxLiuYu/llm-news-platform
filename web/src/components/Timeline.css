@@ -115,3 +115,101 @@
 .industry-livebench-meta .is-error {
   color: #e5484d;
 }
+
+/* 产品 (SoftwareProductsBoard): three source lists side by side */
+.product-live-intro {
+  padding-bottom: 14px;
+}
+
+.product-live-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.product-live-list {
+  display: grid;
+  padding: 6px 0 4px;
+}
+
+.product-live-row {
+  display: block;
+  padding: 12px 22px;
+  border-top: 1px solid var(--rule, #efeaf6);
+  color: inherit;
+  text-decoration: none;
+}
+
+.product-live-row:first-child {
+  border-top: 0;
+}
+
+.product-live-row:hover {
+  background: var(--hover, rgba(122, 92, 240, 0.07));
+}
+
+.product-live-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.product-live-title strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink, #221d33);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.product-live-title span {
+  flex: none;
+  color: var(--ink-sub, #8b959d);
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.product-live-summary {
+  display: -webkit-box;
+  margin: 3px 0 0;
+  overflow: hidden;
+  color: var(--ink-sub, #6f6685);
+  font-size: 12px;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.product-live-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 5px;
+  color: var(--ink-sub, #8b959d);
+  font-size: 11px;
+}
+
+.product-live-meta span {
+  overflow: hidden;
+  max-width: 140px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.product-live-foot {
+  padding: 4px 4px 0;
+  color: var(--ink-sub, #8b959d);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+@media (max-width: 1100px) {
+  .product-live-grid {
+    grid-template-columns: 1fr;
+  }
+}

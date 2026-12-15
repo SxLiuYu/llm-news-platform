@@ -157,7 +157,8 @@
       "content_type": "article",
       "max_items": 30,
       "platform": "wechat",
-      "logo": "logos/sources/geekpark-net-rss.jpg"
+      "logo": "logos/sources/geekpark-net-rss.jpg",
+      "timeout": 180
     }
   },
   {
@@ -546,7 +547,8 @@
       "max_items": 30,
       "website": "https://www.eye-on.ai/",
       "platform": "podcast",
-      "logo": "logos/sources/podcast-eye-on-ai.jpg"
+      "logo": "logos/sources/podcast-eye-on-ai.jpg",
+      "max_bytes": 8388608
     }
   },
   {
@@ -816,7 +818,7 @@
   {
     "source_id": "caixin-com",
     "name": "财新网",
-    "type": "jina",
+    "type": "html_list",
     "url": "https://www.caixin.com/",
     "tier": "community",
     "license": "terms-review-required",
@@ -825,7 +827,10 @@
       "content_type": "article",
       "max_items": 30,
       "platform": "wechat",
-      "logo": "logos/sources/caixin-com.png"
+      "logo": "logos/sources/caixin-com.png",
+      "item_selector": "a[href$='.html']",
+      "link_selector": "a",
+      "link_path_include": ["^/20\\d{2}-\\d{2}-\\d{2}/"]
     }
   },
   {
@@ -973,7 +978,8 @@
       "content_type": "article",
       "max_items": 8,
       "date_policy": "fetch_time",
-      "logo": "logos/sources/modelscope-home.ico"
+      "logo": "logos/sources/modelscope-home.ico",
+      "link_path_include": ["^/models/"]
     }
   },
   {
@@ -1202,7 +1208,8 @@
       "content_type": "article",
       "max_items": 30,
       "platform": "wechat",
-      "logo": "logos/sources/36kr-ai.ico"
+      "logo": "logos/sources/36kr-ai.ico",
+      "link_path_include": ["^/p/\\d+"]
     }
   },
   {
@@ -1256,7 +1263,8 @@
       "max_items": 20,
       "date_policy": "fetch_time",
       "platform": "paper",
-      "logo": "logos/sources/hf-papers-trending.ico"
+      "logo": "logos/sources/hf-papers-trending.ico",
+      "link_path_include": ["^/papers/\\d"]
     }
   },
   {

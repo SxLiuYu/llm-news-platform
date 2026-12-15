@@ -14,6 +14,9 @@ const TechBoard = lazy(() => import("./TechBoard").then((m) => ({ default: m.Tec
 const ArenaBoard = lazy(() => import("./ArenaBoard").then((m) => ({ default: m.ArenaBoard })));
 const PushBoard = lazy(() => import("./PushBoard").then((m) => ({ default: m.PushBoard })));
 const SettingsBoard = lazy(() => import("./SettingsBoard").then((m) => ({ default: m.SettingsBoard })));
+const SoftwareProductsBoard = lazy(() =>
+  import("./SoftwareProductsBoard").then((m) => ({ default: m.SoftwareProductsBoard })),
+);
 const SourcesBoard = lazy(() => import("./SourcesBoard").then((m) => ({ default: m.SourcesBoard })));
 
 /**
@@ -119,8 +122,13 @@ export function DiscoveryOneApp() {
   }, []);
 
   const content =
-    board === "models" || board === "ranks" || board === "timeline" || board === "products" ? (
+    board === "models" || board === "ranks" || board === "timeline" ? (
       <InsightsBoard page={board} />
+    ) : board === "products" ? (
+      <>
+        <SoftwareProductsBoard />
+        <InsightsBoard page="products" />
+      </>
     ) : board === "tech" ? (
       <TechBoard />
     ) : board === "arena" ? (

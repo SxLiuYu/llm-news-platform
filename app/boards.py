@@ -327,6 +327,9 @@ def _live_blocks(payload: dict[str, Any]) -> dict[str, Any]:
     github = payload.get("github") or {}
     if any(period.get("rows") for period in github.get("periods") or []):
         taken["github"] = github
+    products = payload.get("products") or {}
+    if products.get("products"):
+        taken["products"] = products
     return taken
 
 
@@ -359,6 +362,36 @@ def decorate_board(kind: str, payload: dict[str, Any], settings: Settings) -> di
                 value["benchmarks"] = merged + block
             else:
                 value[key] = copy.deepcopy(block)
+    if kind == "software":
+        # The software board becomes the three live lists. The old weekly list
+        # was reviewed by hand and nothing here can regenerate it, so it is not
+        # kept beside the new one. The board's own explanatory fields survive.
+        block = live_blocks.get("products")
+        if block:
+            value["products"] = copy.deepcopy(block["products"])
+            value["groups"] = copy.deepcopy(block.get("groups") or [])
+            value["sourceWeek"] = ""
+            value["primarySource"] = {
+                "name": block.get("source") or "",
+                "url": block.get("sourceUrl") or "",
+                "label": "实时采集",
+            }
+            value["generatedAt"] = block.get("generatedAt") or value.get("generatedAt")
+            value["dataStore"] = "live"
+            value["updateCadence"] = {"schedule": "随采集任务刷新", "frequency": "every 4 hours"}
+            value["methodology"] = {
+                "ordering": "三栏分别按发布时间、星标数、点赞数排列，各栏互不比较。",
+                "discoveryRule": "来自公开来源的自动采集，未经人工审核：Product Hunt 的 AI 分类、GitHub 上带 ai 主题的新建仓库、Hugging Face 的热门在线应用。",
+            }
+            value["error"] = block.get("error") or ""
+        else:
+            # no live list yet: say when the baked one was made instead of
+            # letting it read as current
+            value["stale"] = True
+    if kind == "hardware":
+        # nothing public lists AI hardware, so this board stays the packaged
+        # snapshot and the page is told how old it is
+        value["stale"] = True
     if kind == "dashboard":
         # the AA list the pipeline fetched today replaces the baked copy, but
         # only once it has the same shape the baked one does (its two buckets

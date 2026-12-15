@@ -618,6 +618,7 @@ def fetch_livebench() -> dict[str, Any]:
 
 def build_board(settings: Settings | None = None) -> dict[str, Any]:
     from .aaleaderboard import fetch_aa_leaderboard
+    from .productboard import fetch_products
 
     benchmarks = [fetch_benchmark(*spec) for spec in HF_BENCHMARKS]
     fetch_benchmark_sizes(benchmarks)
@@ -626,6 +627,7 @@ def build_board(settings: Settings | None = None) -> dict[str, Any]:
         "benchmarks": benchmarks,
         "livebench": fetch_livebench(),
         "leaderboard": fetch_aa_leaderboard(),
+        "products": fetch_products(),
         "github": fetch_github(),
         "hfNew": fetch_hf_new(),
         "hfTrending": fetch_hf_trending(),
@@ -648,6 +650,11 @@ def keep_last_good(payload: dict[str, Any], old: dict[str, Any] | None) -> dict[
     leaderboard = payload.get("leaderboard") or {}
     if not leaderboard.get("models") and (old.get("leaderboard") or {}).get("models"):
         merged["leaderboard"] = {**old["leaderboard"], "error": leaderboard.get("error") or "refresh failed"}
+    # the product list only falls back when all three of its sources came back
+    # empty; one source failing leaves the other two on the board
+    products = payload.get("products") or {}
+    if not products.get("products") and (old.get("products") or {}).get("products"):
+        merged["products"] = {**old["products"], "error": products.get("error") or "refresh failed"}
     old_benchmarks = {row.get("key"): row for row in old.get("benchmarks") or []}
     merged["benchmarks"] = [
         old_benchmarks.get(row["key"], row) if not row["rows"] and old_benchmarks.get(row["key"], {}).get("rows") else row

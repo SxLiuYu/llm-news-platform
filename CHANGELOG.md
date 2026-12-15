@@ -347,6 +347,13 @@ All notable changes are documented here. Format follows
   check in `agent.save_candidate`), so its fetches were never counted. The
   behaviour is unchanged; `cache_stats()` now returns `scope: "collection"`,
   `probe.py` records why it bypasses the cache, and a test locks it in.
+- Container timezone coverage: the Docker image runs with `TZ=UTC`, so
+  `tests/test_timezone_utc.py` re-runs the scheduling, day-key and snapshot-date
+  paths in a child process with `TZ=UTC` and asserts the configured zone still
+  decides. The snapshot test freezes the clock at 17:00 UTC (01:00 the next day
+  in Shanghai) so a system-timezone fallback cannot pass. Also fixed
+  `test_sqlite_url_relative_and_absolute`, which compared a path suffix against
+  `/` and so always failed on Windows.
 
 - 播客音频恢复：dev 的阅读视图此前完全没有 `audio` 字段，前端只能回落请求
   `/api/audio`，而且该接口把直链音频当 HTML 解析。现在视图直接取采集记录

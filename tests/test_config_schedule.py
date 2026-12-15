@@ -13,7 +13,8 @@ def test_sqlite_url_relative_and_absolute(tmp_path):
     backend, options = parse_db_url("sqlite:///data/x.db")
     assert backend == "sqlite"
     assert options["path"].is_absolute()
-    assert str(options["path"]).endswith("/data/x.db")
+    # compare path parts, not a string suffix: Windows uses "\\" as the separator
+    assert options["path"].parts[-2:] == ("data", "x.db")
 
     backend, options = parse_db_url(f"sqlite:///{tmp_path}/abs.db")
     assert backend == "sqlite"

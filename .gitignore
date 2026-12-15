@@ -32,3 +32,6 @@ web/public/assets/board-logos/
 
 # Local onboarding trial output
 onboarding-reports/
+
+# Project wiki: a directory junction to D:\work\llmnews\wiki, kept out of the repo
+/wiki/

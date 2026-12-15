@@ -354,6 +354,13 @@ All notable changes are documented here. Format follows
   in Shanghai) so a system-timezone fallback cannot pass. Also fixed
   `test_sqlite_url_relative_and_absolute`, which compared a path suffix against
   `/` and so always failed on Windows.
+- `prompt_version()` now hashes the user-message template too. It already used a
+  content hash of the system prompt, so editing the rubric re-scored as intended,
+  but the user message was an f-string inside `build_messages`: renaming a field,
+  reordering them or changing the 6000-char body cap changed what the model saw
+  without changing the version, leaving old scores in place. The template and cap
+  are now named constants folded into the hash; the rendered message is
+  byte-identical to before.
 
 - 播客音频恢复：dev 的阅读视图此前完全没有 `audio` 字段，前端只能回落请求
   `/api/audio`，而且该接口把直链音频当 HTML 解析。现在视图直接取采集记录

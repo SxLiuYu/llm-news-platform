@@ -89,10 +89,29 @@ SCORING_PROMPT = f"""你是「事件注意力评分器」。把材料代表的�
 """
 
 PROMPT_NAME = "score"
+# The user message is part of the prompt: renaming a field, reordering them or
+# changing how much body the model sees changes what it scores, so it must
+# change the version too. Keep this as a named template, not an f-string inside
+# build_messages, so the hash below can cover it.
+MATERIAL_BODY_CHARS = 6000
+MATERIAL_TEMPLATE = (
+    "发布时间：{published_at}\n"
+    "分类提示：{cat}\n"
+    "标题：{title}\n\n"
+    "正文（截断）：\n{body}"
+)
 
 
 def prompt_version() -> str:
-    return f"{PROMPT_NAME}@{sha256(SCORING_PROMPT)[:10]}"
+    """Version of everything the model sees: system prompt plus input template.
+
+    A content hash, not a hand-bumped number, so editing the rubric re-scores
+    on the next run while an unchanged prompt keeps its cached scores.
+    """
+    digest = sha256(
+        SCORING_PROMPT + "\x00" + MATERIAL_TEMPLATE + "\x00" + str(MATERIAL_BODY_CHARS)
+    )
+    return f"{PROMPT_NAME}@{digest[:10]}"
 
 
 def build_messages(
@@ -101,11 +120,11 @@ def build_messages(
     published_at: str,
     cat: str,
 ) -> list[dict[str, str]]:
-    material = (
-        f"发布时间：{published_at}\n"
-        f"分类提示：{cat}\n"
-        f"标题：{title}\n\n"
-        f"正文（截断）：\n{(summary or '')[:6000]}"
+    material = MATERIAL_TEMPLATE.format(
+        published_at=published_at,
+        cat=cat,
+        title=title,
+        body=(summary or "")[:MATERIAL_BODY_CHARS],
     )
     return [
         {"role": "system", "content": SCORING_PROMPT},

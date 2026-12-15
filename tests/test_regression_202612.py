@@ -307,3 +307,30 @@ def test_is_duplicate_error_classification():
     assert not _is_duplicate_error(
         sqlite3.IntegrityError("FOREIGN KEY constraint failed")
     )
+
+
+def test_prompt_version_covers_the_input_template(monkeypatch):
+    """Editing the user-message template must change the version, not just the system prompt."""
+    from app.scoring import rubric
+
+    base = rubric.prompt_version()
+    assert base == rubric.prompt_version(), "an unchanged prompt keeps its version"
+
+    # a field rename in the user message is a prompt change
+    monkeypatch.setattr(rubric, "MATERIAL_TEMPLATE", rubric.MATERIAL_TEMPLATE.replace("标题：", "标题名："))
+    assert rubric.prompt_version() != base
+
+    # so is changing how much body the model sees
+    monkeypatch.setattr(rubric, "MATERIAL_TEMPLATE", rubric.MATERIAL_TEMPLATE)
+    monkeypatch.setattr(rubric, "MATERIAL_BODY_CHARS", 1000)
+    assert rubric.prompt_version() != base
+
+
+def test_build_messages_truncates_to_the_template_budget():
+    """The message the model sees still caps the body at MATERIAL_BODY_CHARS."""
+    from app.scoring import rubric
+
+    messages = rubric.build_messages("T", "x" * 9000, "2026-01-01 00:00", "article")
+    assert messages[0]["content"] == rubric.SCORING_PROMPT
+    body = messages[1]["content"].split("正文（截断）：\n", 1)[1]
+    assert len(body) == rubric.MATERIAL_BODY_CHARS

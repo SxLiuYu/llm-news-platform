@@ -289,6 +289,12 @@ def probe(url: str, settings: Settings) -> dict[str, Any]:
     origin = _origin(result.url)
     robots_status = "unknown"
     robots_text = ""
+    # Deliberately NOT robots.robots_text(): onboarding decides whether a source
+    # may be added at all, so it must read robots.txt fresh rather than from the
+    # 24h cache. A stale "allow" would let a user add a path the site has since
+    # disallowed, and sharing the cached copy with the save-time check in
+    # agent.save_candidate would make the two checks one check. The cost is one
+    # extra request per probe; these fetches are therefore not in cache_stats().
     try:
         robots = safe_get(origin + "/robots.txt", settings=settings, max_bytes=65536, accept="text/plain")
         if robots.status < 400:

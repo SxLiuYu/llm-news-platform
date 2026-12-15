@@ -341,6 +341,12 @@ All notable changes are documented here. Format follows
   with no error and no log line. `_is_duplicate_error` now requires a SQLite
   message of the form `UNIQUE constraint failed: …` / `PRIMARY KEY`, and keeps
   MySQL error 1062; every other `IntegrityError` is re-raised.
+- The robots cache counters are scoped to the cached path. Onboarding *probe*
+  intentionally reads robots.txt fresh (it decides whether a source may be
+  added at all, and sharing the 24h cache would collapse it into the save-time
+  check in `agent.save_candidate`), so its fetches were never counted. The
+  behaviour is unchanged; `cache_stats()` now returns `scope: "collection"`,
+  `probe.py` records why it bypasses the cache, and a test locks it in.
 
 - 播客音频恢复：dev 的阅读视图此前完全没有 `audio` 字段，前端只能回落请求
   `/api/audio`，而且该接口把直链音频当 HTML 解析。现在视图直接取采集记录

@@ -165,3 +165,35 @@ def test_save_rejects_robots_disallow(settings, db, monkeypatch):
             confirm_license=True,
         )
     assert exc.value.code == "robots_disallow"
+
+
+def test_probe_reads_robots_fresh_and_skips_the_cache(settings, monkeypatch):
+    """Onboarding must not reuse the 24h cache: it decides whether a source may exist."""
+    from app import robots
+
+    calls: list[str] = []
+
+    def fake_get(url, **kwargs):
+        calls.append(url)
+        if url.endswith("/robots.txt"):
+            return result(url, body=b"User-agent: *\nDisallow: /", content_type="text/plain")
+        if url.endswith("/sitemap.xml"):
+            return result(url, status=404)
+        return result(url, body=HTML_WITH_FEED.encode())
+
+    robots.clear_cache()
+    robots.reset_stats()
+    monkeypatch.setattr(importlib.import_module("app.onboarding.probe"), "safe_get", fake_get)
+
+    # Seed the cache with a permissive copy of the same host's robots.txt.
+    origin = BASE.rsplit("/", 1)[0]
+    robots._cache_put(origin, __import__("time").time(), "User-agent: *\nAllow: /")
+
+    data = probe(BASE + "/", settings)
+    assert data["robots"] == "disallow", "probe must see the fresh robots.txt, not the cached allow"
+    fetched = [url for url in calls if url.endswith("/robots.txt")]
+    assert len(fetched) == 1, "robots.txt is fetched, not read from cache"
+    assert robots.cache_stats()["misses"] == 0, "probe fetches are not counted as cache misses"
+
+    robots.clear_cache()
+    robots.reset_stats()

@@ -26,6 +26,11 @@ _CACHE: OrderedDict[str, tuple[float, str | None]] = OrderedDict()
 # Lookup counters since process start: a high miss rate means the TTL or the
 # cache bound is too small for the number of hosts a worker visits. Exposed on
 # /api/health so a long-running deployment can watch it without a metrics stack.
+#
+# Scope: these count CACHED lookups only -- collection, doctor and the save-time
+# robots check, which all go through ``is_allowed_url``. Onboarding *probe*
+# deliberately reads robots.txt fresh on every run (see ``probe.py``), so those
+# fetches are not cached and not counted here.
 _STATS = {"hits": 0, "misses": 0, "evictions": 0}
 
 
@@ -160,7 +165,12 @@ def is_allowed_url(url: str, settings: Settings, user_agent: str | None = None) 
 
 
 def cache_stats() -> dict[str, int | float]:
-    """Cache counters since process start (hits, misses, evictions, size, hit rate)."""
+    """Cache counters since process start (hits, misses, evictions, size, hit rate).
+
+    ``scope`` names what is measured: the cached path (collection, doctor, the
+    save-time robots check), not the onboarding probe, which fetches robots.txt
+    fresh on purpose.
+    """
     hits, misses = _STATS["hits"], _STATS["misses"]
     lookups = hits + misses
     return {
@@ -170,6 +180,7 @@ def cache_stats() -> dict[str, int | float]:
         "entries": len(_CACHE),
         "max_entries": _CACHE_MAX,
         "hit_rate": round(hits / lookups, 4) if lookups else 0.0,
+        "scope": "collection",
     }
 
 

@@ -233,7 +233,16 @@ def test_health_reports_robots_cache_stats(settings, seeded_db):
     assert stats["hits"] == 0
     assert stats["entries"] == 1
     assert stats["max_entries"] == robots._CACHE_MAX
-    assert set(stats) == {"hits", "misses", "evictions", "entries", "max_entries", "hit_rate"}
+    assert set(stats) == {
+        "hits",
+        "misses",
+        "evictions",
+        "entries",
+        "max_entries",
+        "hit_rate",
+        "scope",
+    }
+    assert stats["scope"] == "collection", "counters cover the cached path, not onboarding probes"
 
     robots.clear_cache()
     robots.reset_stats()

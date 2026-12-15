@@ -15,6 +15,7 @@ type LiveProduct = {
   name: string;
   url: string;
   summary: string;
+  summary_zh?: string;
   company?: string;
   category?: string;
   tags?: string[];
@@ -101,7 +102,16 @@ function GroupColumn({
               {group.key === "projects" && item.stars != null && <span>★ {countText(item.stars)}</span>}
               {group.key === "spaces" && item.likes != null && <span>♥ {countText(item.likes)}</span>}
             </div>
-            <p className="product-live-summary">{item.summary || "（没有简介）"}</p>
+            <p
+              className="product-live-summary"
+              title={
+                item.summary_zh && item.summary_zh !== item.summary
+                  ? item.summary
+                  : undefined
+              }
+            >
+              {item.summary_zh || item.summary || "（没有简介）"}
+            </p>
             <div className="product-live-meta">
               {item.company && <span>{item.company}</span>}
               {item.publishedAt && <span>{item.publishedAt}</span>}
@@ -163,7 +173,7 @@ export function SoftwareProductsBoard() {
             </div>
             <div className="product-live-foot">
               来自公开来源的自动采集，没有经过人工筛选：Product Hunt 的 AI
-              分类、GitHub 上最近一周新建并带 ai 主题的仓库、Hugging Face 最近创建的热门在线应用。简介是来源站点的原文，没有翻译。
+              分类、GitHub 上最近一周新建并带 ai 主题的仓库、Hugging Face 最近创建的热门在线应用。产品名称保留原文，简介为机器翻译，原文在悬停提示里。
             </div>
           </>
         )}

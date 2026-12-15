@@ -20,7 +20,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Res
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from . import __version__, arena, model_settings
+from . import __version__, arena, model_settings, translation_cache
 from .assets import AssetError, get_image, get_logo
 from .boards import BoardError, get_board
 from .channels import recompute_channels
@@ -43,8 +43,37 @@ from .query import (
     stats,
 )
 from .taxonomy import load_taxonomy, taxonomy_summary
+from .util import load_json
 
 log = logging.getLogger("api")
+
+# Hugging Face pipeline tags shown on the 模型 / 时间线 boards. Model names
+# stay as published; only the one-line task label is mapped to Chinese.
+_HF_TASK_ZH = {
+    "text-generation": "文本生成",
+    "image-text-to-text": "图文理解与生成",
+    "text-to-image": "文生图",
+    "image-to-image": "图像转换",
+    "image-to-video": "图生视频",
+    "text-to-video": "文生视频",
+    "image-to-3d": "图生 3D",
+    "text-to-speech": "语音合成",
+    "text-to-audio": "文生音频",
+    "audio-to-audio": "语音转换",
+    "automatic-speech-recognition": "语音识别",
+    "audio-text-to-text": "语音对话",
+    "image-text-to-video": "图文生视频",
+    "any-to-any": "任意模态互转",
+    "robotics": "机器人",
+    "other": "其他",
+}
+
+
+def _task_zh(task: str | None) -> str:
+    key = str(task or "").strip()
+    if not key:
+        return "新模型"
+    return _HF_TASK_ZH.get(key, key)
 
 
 class ProbeRequest(BaseModel):
@@ -743,6 +772,26 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     # verb and a model-ish token and no opinion/interview phrasing; otherwise
     # "某总裁呼吁加速立法" and "发布会回顾" slip in.
     _hf_recent_cache: dict[str, Any] = {"at": 0.0, "rows": []}
+    zh_cache_path = settings.data_dir / "translate-cache.json"
+    google_translate = bool(getattr(settings, "google_translate", True))
+
+    def _fill_title_zh(entries: list[dict[str, Any]]) -> None:
+        """Attach ``title_zh``: the stored analysis first, then the shared cache.
+
+        Misses come back as the source title and are queued for a background
+        translation, so a request never waits on Google and the ETag only moves
+        when the cache actually gains Chinese text.
+        """
+        unknown = [str(entry.get("title") or "") for entry in entries if not entry.get("title_zh")]
+        if not unknown:
+            return
+        translated = translation_cache.translate_cached(
+            unknown, path=zh_cache_path, enabled=google_translate
+        )
+        by_title = dict(zip(unknown, translated, strict=False))
+        for entry in entries:
+            if not entry.get("title_zh"):
+                entry["title_zh"] = by_title.get(str(entry.get("title") or "")) or entry.get("title") or ""
 
     def _hf_recent_models() -> list[dict[str, Any]]:
         """Top trending HF repos with their creation date (30 min cache).
@@ -828,7 +877,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         cutoff_date = datetime.fromtimestamp(cutoff, tz=timezone.utc).strftime("%Y-%m-%d")
         rows = db.query(
             """
-            SELECT s.title, s.url, s.published_at,
+            SELECT s.title, s.url, s.published_at, s.analysis,
                    COALESCE(src.name, s.source_id) AS source
             FROM signals s
             LEFT JOIN sources src ON src.source_id = s.source_id
@@ -867,10 +916,13 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             if any(abs(day - other) <= 7 * 86400 for other in seen_days.get(key, ())):
                 continue
             seen_days.setdefault(key, []).append(day)
+            analysis = load_json(row.get("analysis"), {})
+            stored_zh = str(analysis.get("title_zh") or "").strip() if isinstance(analysis, dict) else ""
             items.append(
                 {
                     "date": date,
                     "title": title,
+                    "title_zh": stored_zh,
                     "url": row.get("url") or "",
                     "source": row.get("source") or "",
                     "kind": "news",
@@ -905,7 +957,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                     "source": "Hugging Face",
                     "kind": "hf",
                     "detail": (
-                        f"{item.get('task') or '新模型'} · ♥ {item.get('likes')}"
+                        f"{_task_zh(item.get('task'))} · ♥ {item.get('likes')}"
                         f" · ↓ {item.get('downloads')}"
                     ),
                 }
@@ -923,9 +975,13 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         items.extend(picked)
         board = load_board(settings) or {}
         items.sort(key=lambda it: (it.get("date") or "", it.get("kind") != "hf"), reverse=True)
+        top = items[:60]
+        # HF entries are repository names and stay as published; news headlines
+        # get a Chinese title while the original remains in ``title``
+        _fill_title_zh([item for item in top if item["kind"] == "news"])
         return cached_json(
             {
-                "items": items[:60],
+                "items": top,
                 "count": len(items),
                 "days": days,
                 "generated_at": board.get("generatedAt") or "",
@@ -968,6 +1024,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                 "downloads": row.get("downloads") or 0,
                 "trending": row.get("trending") or 0,
                 "task": row.get("task") or "",
+                "task_zh": _task_zh(row.get("task")),
             }
 
         fresh = [
@@ -1011,7 +1068,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         )
         rows = db.query(
             """
-            SELECT s.title, s.url, s.published_at, s.content_type,
+            SELECT s.title, s.url, s.published_at, s.content_type, s.analysis,
                    COALESCE(src.name, s.source_id) AS source
             FROM signals s
             LEFT JOIN sources src ON src.source_id = s.source_id
@@ -1030,9 +1087,12 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             stamp = int(row["published_at"])
             if stamp > 10_000_000_000:
                 stamp //= 1000
+            analysis = load_json(row.get("analysis"), {})
+            stored_zh = str(analysis.get("title_zh") or "").strip() if isinstance(analysis, dict) else ""
             entry = {
                 "date": datetime.fromtimestamp(stamp, tz=timezone.utc).strftime("%Y-%m-%d"),
                 "title": title,
+                "title_zh": stored_zh,
                 "url": row.get("url") or "",
                 "source": row.get("source") or "",
             }
@@ -1041,6 +1101,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                     papers.append(entry)
             elif tech_re.search(title) and len(articles) < limit:
                 articles.append(entry)
+        _fill_title_zh(papers + articles)
         return cached_json(
             {
                 "papers": papers,

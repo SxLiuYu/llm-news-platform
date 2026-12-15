@@ -622,12 +622,20 @@ def build_board(settings: Settings | None = None) -> dict[str, Any]:
 
     benchmarks = [fetch_benchmark(*spec) for spec in HF_BENCHMARKS]
     fetch_benchmark_sizes(benchmarks)
+    products = (
+        fetch_products(
+            cache_path=settings.data_dir / "translate-cache.json",
+            translate=bool(getattr(settings, "google_translate", True)),
+        )
+        if settings is not None
+        else fetch_products()
+    )
     return {
         "generatedAt": now_iso(),
         "benchmarks": benchmarks,
         "livebench": fetch_livebench(),
         "leaderboard": fetch_aa_leaderboard(),
-        "products": fetch_products(),
+        "products": products,
         "github": fetch_github(),
         "hfNew": fetch_hf_new(),
         "hfTrending": fetch_hf_trending(),

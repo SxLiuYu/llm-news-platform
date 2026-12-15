@@ -5,7 +5,7 @@ import "./ProductionBoard.css";
 import "./Timeline.css";
 import s from "./InsightsBoard.module.css";
 
-type TechEntry = { date: string; title: string; url: string; source: string };
+type TechEntry = { date: string; title: string; title_zh?: string; url: string; source: string };
 type Tech = { papers: TechEntry[]; articles: TechEntry[]; generated_at?: string };
 
 const EXT = { target: "_blank", rel: "noreferrer" };
@@ -69,9 +69,16 @@ function List({
               <i />
             </span>
             <div className="industry-timeline-body">
-              <a href={item.url} {...EXT}>
-                {item.title}
+              <a
+                href={item.url}
+                {...EXT}
+                title={item.title_zh && item.title_zh !== item.title ? item.title : undefined}
+              >
+                {item.title_zh || item.title}
               </a>
+              {item.title_zh && item.title_zh !== item.title && (
+                <div className="industry-timeline-orig">{item.title}</div>
+              )}
               <div className="industry-timeline-meta">
                 {item.source && <span>{item.source}</span>}
               </div>
@@ -81,7 +88,7 @@ function List({
         {!items.length && <div className="industry-rank-empty">{empty}</div>}
       </div>
       <div className="industry-card-foot">
-        点击标题打开原文；按发布时间倒序，只保留最近 40 条。
+        点击标题打开原文；按发布时间倒序，只保留最近 40 条。英文标题为机器翻译，下方保留原文。
       </div>
     </section>
   );

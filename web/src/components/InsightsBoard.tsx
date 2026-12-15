@@ -51,6 +51,7 @@ type HFItem = {
   likes?: number;
   downloads?: number;
   task?: string;
+  task_zh?: string;
   createdAt?: string;
   avatarSrc?: string;
   logoSrc?: string;
@@ -166,6 +167,7 @@ type Product = {
   company: string;
   category: string;
   summary: string;
+  summary_zh?: string;
   url: string;
   tags?: string[];
   status?: string;
@@ -191,6 +193,7 @@ type Products = Source & {
 type TimelineEntry = {
   date: string;
   title: string;
+  title_zh?: string;
   url: string;
   source: string;
   kind: "news" | "hf";
@@ -862,8 +865,12 @@ function TimelinePage() {
                 <i className={item.kind === "hf" ? "is-hf" : ""} />
               </span>
               <div className="industry-timeline-body">
-                <a href={item.url} {...EXT}>
-                  {item.title}
+                <a
+                  href={item.url}
+                  {...EXT}
+                  title={item.title_zh && item.title_zh !== item.title ? item.title : undefined}
+                >
+                  {item.title_zh || item.title}
                 </a>
                 <div className="industry-timeline-meta">
                   <span
@@ -890,7 +897,8 @@ function TimelinePage() {
         </div>
         <div className="industry-card-foot">
           新闻按标题里的「发布 / 推出 / 开源 / 上线」等动词叠加模型关键词筛选并去重，链接指向原文；HF
-          新模型按仓库创建日期排序。时间线只呈现“什么时候出了什么”，评分见「榜单」。
+          新模型按仓库创建日期排序。时间线只呈现“什么时候出了什么”，评分见「榜单」。英文报道标题为机器翻译，原文在悬停提示里；HF
+          模型名保留原文。
         </div>
       </section>
     </div>
@@ -940,7 +948,7 @@ function ModelsBoardPage() {
                   {item.repo}
                 </a>
               </div>
-              <p className="industry-platform-desc">{item.task || item.name}</p>
+              <p className="industry-platform-desc">{item.task_zh || item.task || item.name}</p>
               <div className="industry-platform-meta">
                 <span>♡ {compact.format(item.likes ?? 0)}</span>
                 <span>↓ {compact.format(item.downloads ?? 0)}</span>
@@ -989,7 +997,7 @@ function HardwareProductsPage() {
   const items = all.filter(
     (item) =>
       (category === "全部" || item.category === category) &&
-      `${item.name} ${item.summary} ${item.company}`
+      `${item.name} ${item.summary_zh || ""} ${item.summary} ${item.company}`
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
@@ -1093,7 +1101,15 @@ function HardwareProductsPage() {
                   <strong>{item.name}</strong>
                   {mode === "software" && <span>PH Weekly</span>}
                 </div>
-                <p>{item.summary}</p>
+                <p
+                  title={
+                    item.summary_zh && item.summary_zh !== item.summary
+                      ? item.summary
+                      : undefined
+                  }
+                >
+                  {item.summary_zh || item.summary}
+                </p>
                 <small>{(item.tags ?? []).slice(0, 4).join(" · ")}</small>
               </div>
             </button>
@@ -1153,7 +1169,16 @@ function HardwareProductsPage() {
                     </p>
                   </div>
                 </div>
-                <p className="pd-evidence-summary">{selected.summary}</p>
+                <p
+                  className="pd-evidence-summary"
+                  title={
+                    selected.summary_zh && selected.summary_zh !== selected.summary
+                      ? selected.summary
+                      : undefined
+                  }
+                >
+                  {selected.summary_zh || selected.summary}
+                </p>
                 <div className="pd-evidence-facts">
                   {mode === "hardware" ? (
                     <>

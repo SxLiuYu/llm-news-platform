@@ -23,7 +23,10 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
+
+from . import translation_cache
 
 PRODUCT_HUNT_FEED = "https://www.producthunt.com/feed?category=artificial-intelligence"
 GITHUB_SEARCH = "https://api.github.com/search/repositories"
@@ -243,14 +246,27 @@ def fetch_huggingface_spaces(limit: int = 20, days: int = 90) -> dict[str, Any]:
     return board
 
 
-def fetch_products() -> dict[str, Any]:
+def fetch_products(
+    *,
+    cache_path: Path | None = None,
+    translate: bool = True,
+) -> dict[str, Any]:
     """The three lists in one block for board.json.
 
     A list that fails keeps its own error and does not affect the others; the
     caller keeps the previous block only when all three come back empty.
+    Product names stay as published; the one-line summaries get a Chinese
+    ``summary_zh`` beside the original ``summary``.
     """
     groups = [fetch_product_hunt(), fetch_github_projects(), fetch_huggingface_spaces()]
     items = [item for group in groups for item in group["items"]]
+    summaries = [str(item.get("summary") or "") for item in items]
+    if cache_path is not None and translate:
+        translated = translation_cache.translate_all(summaries, path=cache_path)
+    else:
+        translated = summaries
+    for item, zh in zip(items, translated, strict=False):
+        item["summary_zh"] = zh or item.get("summary") or ""
     return {
         "source": "Product Hunt / GitHub / Hugging Face",
         "sourceUrl": PRODUCT_HUNT_FEED,

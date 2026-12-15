@@ -21,7 +21,7 @@ from .delivery.feishu import send_daily
 from .delivery.webhook import send_digest as send_webhook_digest
 from .papers import qualify as qualify_papers
 from .pipeline.collect import collect_all
-from .pipeline.localize import localize_pending
+from .pipeline.localize import localize_pending, warm_translation_cache
 from .pipeline.seed import seed_demo
 from .pipeline.tagging import analyze_pending
 from .reader.view import extract_pending, translate_pending
@@ -98,6 +98,9 @@ def run_pipeline(
         # model enrichment only covers the newest signals; fill the rest of the
         # titles and summaries so cards and decks are Chinese too
         stats["localize"] = localize_pending(db, settings)
+        # pre-fill the persistent title cache so the boards never wait on a
+        # translation call (product summaries are translated at board refresh)
+        stats["zhcache"] = warm_translation_cache(db, settings)
         # the last two days pass the relevance gate so mixed feeds stay clean
         stats["relevance"] = recompute_relevance(db, settings, days=2)
         stats["papers"] = qualify_papers(db, settings, days=2)

@@ -44,6 +44,11 @@ _PROTECTED = [
         re.I,
     ),
     re.compile(r"\b(?:SkyAudio|Opus|Sonnet|Haiku|Qwen|Llama|Gemini|GPT)\b", re.I),
+    # Technical abbreviations: left alone they are translated as ordinary
+    # words ("local LLMs" once came back as "本地法学硕士", master of laws)
+    re.compile(r"\b(?:LLMs?|SLMs?|VLMs?|MLLMs?|RAG|MoE|LoRA|API|SDK|CLI|GUI|SSD|GPU|CPU|TPU|NPU)\b"),
+    # Benchmark and dataset names that carry a version number
+    re.compile(r"\b(?:SWE-bench|LiveBench|Terminal-Bench|Humanity's Last Exam|MMLU|GPQA|HLE)\b(?:\s*[\d.]+)?", re.I),
 ]
 _TOKEN = "D1TERM{}QXZ"
 

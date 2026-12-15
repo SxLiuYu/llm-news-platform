@@ -334,3 +334,51 @@ def test_build_messages_truncates_to_the_template_budget():
     assert messages[0]["content"] == rubric.SCORING_PROMPT
     body = messages[1]["content"].split("正文（截断）：\n", 1)[1]
     assert len(body) == rubric.MATERIAL_BODY_CHARS
+
+
+def test_daily_endpoint_queries_do_not_grow_with_items(settings, seeded_db, monkeypatch):
+    """A latency regression guard: /api/daily must not do per-item queries.
+
+    Wall-clock P95 depends on the machine, so this pins the query COUNT instead
+    -- the shape that made the daily payload slow before the batch fix. Use
+    scripts/bench-daily.py for the actual millisecond budget.
+    """
+    from fastapi.testclient import TestClient
+
+    from app.api import create_app
+
+    # a daily payload is what /api/daily reads; build one from the seeded signals
+    ids = [row["signal_id"] for row in seeded_db.query("SELECT signal_id FROM signals LIMIT 20")]
+    payload = {
+        "date": "2026-12-15",
+        "hot": [{"id": sid, "heat": 3.0} for sid in ids[:10]],
+        "top": [{"id": sid, "score": 70, "why": "x", "sources": []} for sid in ids],
+        "keywords": [{"term": "model", "heat": 5, "delta": 1}],
+    }
+    seeded_db.insert(
+        "briefs",
+        {
+            "brief_id": "perf-daily",
+            "kind": "daily",
+            "day": "2026-12-15",
+            "title": "perf",
+            "markdown": "# x",
+            "created_at": 0,
+            "payload": __import__("json").dumps(payload),
+        },
+    )
+
+    statements: list[str] = []
+    original_query = seeded_db.query
+
+    def counting_query(sql, *args):
+        statements.append(sql)
+        return original_query(sql, *args)
+
+    monkeypatch.setattr(seeded_db, "query", counting_query)
+    client = TestClient(create_app(settings, database=seeded_db))
+    response = client.get("/api/daily")
+    assert response.status_code == 200, response.text
+    # brief lookup + at most one batched signal_scores/signals read; a per-item
+    # query would push this into the tens for a seeded database
+    assert len(statements) <= 6, f"/api/daily issued {len(statements)} queries:\n" + "\n".join(statements)

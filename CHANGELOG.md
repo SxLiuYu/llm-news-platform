@@ -322,6 +322,14 @@ All notable changes are documented here. Format follows
 
 ### Fixed
 
+- Replayed scoring writes no longer crash: `Database.insert(..., ignore_duplicate=True)`
+  treats a primary-key collision as a no-op (SQLite `IntegrityError` / MySQL 1062),
+  and both score writers use it. `signal_scores.score_id` was already the primary
+  key, so a demo run replayed with the same `run_id` used to raise
+  `UNIQUE constraint failed: signal_scores.score_id` on SQLite (and would fail
+  under strict constraints elsewhere); it now reuses the existing row. The default
+  stays strict, so genuine duplicate-key bugs still surface.
+
 - 播客音频恢复：dev 的阅读视图此前完全没有 `audio` 字段，前端只能回落请求
   `/api/audio`，而且该接口把直链音频当 HTML 解析。现在视图直接取采集记录
   `媒体资源.audio` 里的 enclosure 与时长（记录里的 JSON 多包了一层也能正确

@@ -89,6 +89,15 @@ def _translate(sql: str) -> str:
     return sql.replace("?", "%s")
 
 
+def _is_duplicate_error(exc: Exception) -> bool:
+    """True for a primary-key / unique-constraint collision on SQLite or MySQL."""
+    code = getattr(exc, "args", (None,))
+    if isinstance(exc, sqlite3.IntegrityError) or (code and code[0] == 1062):
+        return True
+    text = str(exc).lower()
+    return "unique constraint" in text or "duplicate entry" in text
+
+
 class Database:
     def __init__(self, url: str):
         self.url = url
@@ -163,13 +172,24 @@ class Database:
             with conn.cursor() as cur:
                 return cur.executemany(_translate(sql), [tuple(r) for r in rows])
 
-    def insert(self, table: str, values: dict[str, Any]) -> None:
+    def insert(
+        self, table: str, values: dict[str, Any], *, ignore_duplicate: bool = False
+    ) -> None:
+        """Insert one row.
+
+        ``ignore_duplicate`` turns a primary-key/unique collision into a no-op
+        instead of an error, so a write replayed with the same key (an append-
+        only row like ``signal_scores``) stays idempotent on both engines.
+        """
         columns = ", ".join(values)
         marks = ", ".join("?" for _ in values)
-        self.execute(
-            f"INSERT INTO {table} ({columns}) VALUES ({marks})",
-            tuple(values.values()),
-        )
+        sql = f"INSERT INTO {table} ({columns}) VALUES ({marks})"
+        try:
+            self.execute(sql, tuple(values.values()))
+        except Exception as exc:
+            if ignore_duplicate and _is_duplicate_error(exc):
+                return
+            raise
 
     def update(self, table: str, key: dict[str, Any], values: dict[str, Any]) -> int:
         if not values:

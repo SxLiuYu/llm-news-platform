@@ -110,3 +110,64 @@ def test_daily_payload_batches_scored_types(tmp_path):
         assert query_count[0] == 1, "should fetch all scored types in one query, not per-signal"
     finally:
         db.query = original_query
+
+
+def test_insert_ignore_duplicate_is_idempotent(tmp_path):
+    """Replaying a row with the same primary key is a no-op, not an error."""
+    settings = make_settings(tmp_path, demo_mode=True)
+    db = init_database(settings)
+    row = {
+        "score_id": "dup-1",
+        "signal_id": "sig-1",
+        "run_id": "run-1",
+        "attempt": 1,
+        "axes": None,
+        "content_type": "model_release",
+        "total": 70,
+        "model": "test",
+        "prompt_version": "test@1",
+        "created_at": now_ms(),
+    }
+    db.insert("signal_scores", row, ignore_duplicate=True)
+    db.insert("signal_scores", {**row, "total": 99}, ignore_duplicate=True)
+    rows = db.query("SELECT total FROM signal_scores WHERE score_id=?", ("dup-1",))
+    assert len(rows) == 1, "a replay must not add a second row"
+    assert rows[0]["total"] == 70, "the first write wins"
+
+
+def test_insert_still_raises_without_ignore_duplicate(tmp_path):
+    """The default stays strict, so real bugs are not swallowed."""
+    import sqlite3
+
+    import pytest
+
+    settings = make_settings(tmp_path, demo_mode=True)
+    db = init_database(settings)
+    row = {"key_name": "dup_key", "value_text": "1"}
+    db.insert("schema_meta", row)
+    with pytest.raises(sqlite3.IntegrityError):
+        db.insert("schema_meta", row)
+
+
+def test_demo_scoring_replay_keeps_score_rows_unique(tmp_path, monkeypatch):
+    """A demo run replayed with the same run_id reuses its rows instead of colliding."""
+    settings = make_settings(tmp_path, demo_mode=True)
+    db = init_database(settings)
+    seed_demo(db, settings, refresh_signals=True, force_sources=True)
+
+    # Pin the clock so both runs derive the same score_id for every attempt.
+    fixed = now_ms()
+    monkeypatch.setattr(score, "now_ms", lambda: fixed)
+
+    score._demo_score_pending(db, settings, limit=3)
+    first = db.query("SELECT COUNT(*) AS n FROM signal_scores")[0]["n"]
+    db.execute("UPDATE signals SET score_status=NULL, score=NULL")
+    score._demo_score_pending(db, settings, limit=3)
+    after = db.query("SELECT COUNT(*) AS n FROM signal_scores")[0]["n"]
+
+    assert first == 6, "3 signals x 2 attempts"
+    assert after == first, "a replay with the same run_id must not add rows"
+    dupes = db.query(
+        "SELECT score_id, COUNT(*) AS n FROM signal_scores GROUP BY score_id HAVING n > 1"
+    )
+    assert not dupes, f"score_id must stay unique, got {dupes}"

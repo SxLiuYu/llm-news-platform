@@ -133,6 +133,7 @@ def score_signal(
                 "prompt_version": pv,
                 "created_at": now_ms(),
             },
+            ignore_duplicate=True,
         )
         totals.append(total)
 
@@ -290,6 +291,7 @@ def _demo_score_pending(
                     "prompt_version": DEMO_PROMPT_VERSION,
                     "created_at": now_ms(),
                 },
+                ignore_duplicate=True,
             )
         db.update(
             "signals",

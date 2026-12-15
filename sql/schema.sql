@@ -118,6 +118,8 @@ CREATE TABLE IF NOT EXISTS onboarding_runs (
 
 -- AI scoring: one row per model call (the double score keeps both), plus the
 -- lightweight event clusters and their participant heat snapshots.
+-- score_id = sha256(signal_id|prompt_version|attempt|run_id)[:32]; the primary key
+-- is the uniqueness guarantee, and writers pass ignore_duplicate so a replay is a no-op.
 CREATE TABLE IF NOT EXISTS signal_scores (
   score_id VARCHAR(64) PRIMARY KEY,
   signal_id VARCHAR(64) NOT NULL,

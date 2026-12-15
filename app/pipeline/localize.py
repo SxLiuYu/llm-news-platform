@@ -97,7 +97,7 @@ def localize_pending(
     return {"titles": filled_titles, "summaries": filled_summaries}
 
 
-def warm_translation_cache(db: Database, settings: Any, *, limit: int = 800) -> dict[str, Any]:
+def warm_translation_cache(db: Database, settings: Any, *, limit: int = 5000) -> dict[str, Any]:
     """Pre-fill the persistent translation cache for the 技术 / 时间线 boards.
 
     The boards read titles and one-line summaries from the signals table;

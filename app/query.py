@@ -132,6 +132,8 @@ def signal_to_dict(
         "title_zh": str(analysis.get("title_zh") or "").strip(),
         "summary": truncate(summary, 280) if compact else summary,
         "summary_zh": str(analysis.get("summary_zh") or "").strip(),
+        "gist_zh": str(analysis.get("gist_zh") or "").strip(),
+        "points_zh": analysis.get("points_zh") if isinstance(analysis.get("points_zh"), list) else [],
         "url": row.get("url") or "",
         "source": {
             "id": row["source_id"],

@@ -106,6 +106,13 @@ def run_pipeline(
         stats["translate"] = translate_pending(db, settings)
         stats["channels"] = recompute_channels(db)
         stats["daily"] = build_daily(db, settings)
+        try:
+            from . import explain
+
+            stats["explain"] = explain.enrich_brief(db, settings, fetch=True)
+        except Exception as exc:  # noqa: BLE001 - enrichment must not fail the pipeline
+            log.warning("brief explain enrichment failed: %s", exc)
+            stats["explain_error"] = f"{type(exc).__name__}: {exc}"
         if weekly is True or (weekly is None and datetime.now(ZoneInfo(settings.tz)).weekday() == 0):
             stats["weekly"] = build_weekly(db, settings)
         stats["snapshot"] = write_snapshot(db, settings)

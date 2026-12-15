@@ -14,6 +14,7 @@ type TechEntry = {
   title_zh?: string;
   summary?: string;
   summary_zh?: string;
+  gist_zh?: string;
   url: string;
   source: string;
   content_type?: string;
@@ -95,7 +96,7 @@ function List({
       </div>
       <div className="industry-timeline">
         {items.map((item, index) => {
-          const summary = item.summary_zh || item.summary || "";
+          const summary = item.summary_zh || item.gist_zh || item.summary || "";
           const originalSummary =
             item.summary && item.summary !== summary ? item.summary : undefined;
           return (

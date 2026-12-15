@@ -117,6 +117,205 @@
   min-width: 0;
 }
 
+/* 事件卡片：先给结论「有什么新东西」，再列资讯支撑与原文 */
+.cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.card {
+  min-width: 0;
+  padding: 16px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.card:first-child {
+  border-top: 0;
+}
+
+.cardTop {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cardRank {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 7px;
+  background: var(--hover);
+  color: var(--ink-sub);
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.cardHead {
+  flex: 1;
+  min-width: 0;
+}
+
+.cardTitle {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+a.cardTitle:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.cardNew {
+  margin: 10px 0 0;
+}
+
+.cardNewText {
+  display: -webkit-box;
+  max-width: 68ch;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.cardNewTextOpen {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+}
+
+.textToggle,
+.referenceToggle {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-sub);
+  font-size: 11.5px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.textToggle {
+  margin-top: 6px;
+}
+
+.textToggle:hover,
+.referenceToggle:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.cardTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.cardTopic,
+.cardEntity {
+  padding: 1px 7px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-sub);
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.cardSupport {
+  margin-top: 14px;
+}
+
+.cardSupportHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  color: var(--ink-sub);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+
+.supportList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.supportItem {
+  min-width: 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--rule);
+}
+
+.supportHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.supportTitle {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+a.supportTitle:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.supportMeta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  color: var(--ink-sub);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.supportSnippet {
+  margin: 3px 0 0;
+  color: var(--ink-sub);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
 .items {
   list-style: none;
   margin: 0;
@@ -446,6 +645,22 @@ a.itemTitle:hover {
 
   .itemTitle {
     font-size: 13.5px;
+  }
+
+  .card {
+    padding: 14px 0;
+  }
+
+  .cardTitle {
+    font-size: 14px;
+  }
+
+  .cardNew {
+    padding: 10px 11px;
+  }
+
+  .cardNewText {
+    font-size: 13px;
   }
 
   .kwRow {

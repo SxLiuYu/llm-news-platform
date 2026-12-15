@@ -3,7 +3,7 @@
  * Reads /api/briefs/latest (structured sections when the API provides them,
  * otherwise a safe Markdown renderer) and /api/daily (keywords + clusters).
  * Everything is rendered as React nodes: no raw HTML and no LLM call. */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { BookmarkButton } from "./BookmarkButton";
 import "./ProductionBoard.css";
@@ -18,10 +18,38 @@ type BriefItem = {
   title_zh?: string;
   url?: string;
   source?: string;
+  source_tier?: string;
   published_at?: string;
   summary?: string;
+  summary_zh?: string;
+  gist_zh?: string;
+  points_zh?: string[];
 };
-type BriefSection = { name: string; items: BriefItem[] };
+type BriefSource = {
+  title: string;
+  title_zh?: string;
+  url?: string;
+  source?: string;
+  tier?: string;
+  published_at?: string;
+  snippet?: string;
+};
+type BriefCard = {
+  id?: string;
+  title: string;
+  title_zh?: string;
+  url?: string;
+  source?: string;
+  published_at?: string;
+  whats_new?: string;
+  points?: string[];
+  sources?: BriefSource[];
+  source_count?: number;
+  article_count?: number;
+  entities?: string[];
+  topics?: string[];
+};
+type BriefSection = { name: string; items: BriefItem[]; cards?: BriefCard[] };
 type Brief = {
   brief_id?: string;
   kind?: string;
@@ -413,6 +441,158 @@ function BriefRow({ item }: { item: BriefItem }) {
   );
 }
 
+function NewsCard({ card, index }: { card: BriefCard; index: number }) {
+  const [conclusionOpen, setConclusionOpen] = useState(false);
+  const [conclusionClamped, setConclusionClamped] = useState(false);
+  const [referencesOpen, setReferencesOpen] = useState(false);
+  const conclusionRef = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    const element = conclusionRef.current;
+    if (!element || conclusionOpen) return;
+    const measure = () => setConclusionClamped(element.scrollHeight > element.clientHeight + 1);
+    measure();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measure);
+      return () => window.removeEventListener("resize", measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [card.whats_new, conclusionOpen]);
+
+  const title = card.title_zh || card.title;
+  const original = card.title_zh && card.title_zh !== card.title ? card.title : "";
+  const sources = card.sources ?? [];
+  const entities = (card.entities ?? []).slice(0, 2);
+  const topics = (card.topics ?? []).slice(0, 2);
+  const articleCount = card.article_count ?? sources.length;
+  const sourceNames = Array.from(
+    new Set(
+      sources
+        .map((source) => source.source?.trim())
+        .filter((name): name is string => Boolean(name)),
+    ),
+  );
+  if (sourceNames.length === 0 && card.source) sourceNames.push(card.source);
+  const sourceSummary = `${sourceNames.slice(0, 2).join("、")}${sourceNames.length > 2 ? "…" : ""}`;
+  return (
+    <li className={b.card}>
+      <div className={b.cardTop}>
+        <span className={b.cardRank}>{String(index + 1).padStart(2, "0")}</span>
+        <div className={b.cardHead}>
+          {card.url ? (
+            <a className={b.cardTitle} href={card.url} {...EXT} title={original || undefined}>
+              {title}
+            </a>
+          ) : (
+            <span className={b.cardTitle} title={original || undefined}>
+              {title}
+            </span>
+          )}
+        </div>
+        <BookmarkButton
+          item={{
+            id: card.url || `brief-card:${card.id || card.title}`,
+            title: card.title,
+            title_zh: card.title_zh,
+            url: card.url,
+            source: card.source,
+            date: card.published_at,
+            kind: "brief",
+          }}
+        />
+      </div>
+      <div className={b.cardNew}>
+        {card.whats_new && (
+          <>
+            <p
+              ref={conclusionRef}
+              className={`${b.cardNewText}${conclusionOpen ? ` ${b.cardNewTextOpen}` : ""}`}
+            >
+              {card.whats_new}
+            </p>
+            {(conclusionClamped || conclusionOpen) && (
+              <button
+                type="button"
+                className={b.textToggle}
+                aria-expanded={conclusionOpen}
+                onClick={() => setConclusionOpen((value) => !value)}
+              >
+                {conclusionOpen ? "收起" : "展开"}
+              </button>
+            )}
+          </>
+        )}
+        {(entities.length > 0 || topics.length > 0) && (
+          <div className={b.cardTags}>
+            {topics.map((topic) => (
+              <span className={b.cardTopic} key={`topic-${topic}`}>
+                {topic}
+              </span>
+            ))}
+            {entities.map((entity) => (
+              <span className={b.cardEntity} key={`entity-${entity}`}>
+                {entity}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className={b.cardSupport}>
+        <div className={b.cardSupportHead}>
+          <span>
+            资讯支撑 · {articleCount} 篇{sourceSummary ? ` · ${sourceSummary}` : ""}
+          </span>
+          {sources.length > 0 && (
+            <button
+              type="button"
+              className={b.referenceToggle}
+              aria-expanded={referencesOpen}
+              onClick={() => setReferencesOpen((value) => !value)}
+            >
+              {referencesOpen ? "收起参考" : "查看参考"}
+            </button>
+          )}
+        </div>
+        {referencesOpen && (
+          <ul className={b.supportList}>
+            {sources.map((source, sourceIndex) => {
+              const sourceTitle = source.title_zh || source.title;
+              const sourceOriginal =
+                source.title_zh && source.title_zh !== source.title ? source.title : "";
+              return (
+                <li className={b.supportItem} key={`${source.url || sourceTitle}-${sourceIndex}`}>
+                  <div className={b.supportHead}>
+                    {source.url ? (
+                      <a
+                        className={b.supportTitle}
+                        href={source.url}
+                        {...EXT}
+                        title={sourceOriginal || undefined}
+                      >
+                        {sourceTitle}
+                      </a>
+                    ) : (
+                      <span className={b.supportTitle} title={sourceOriginal || undefined}>
+                        {sourceTitle}
+                      </span>
+                    )}
+                    <span className={b.supportMeta}>
+                      {source.source && <span>{source.source}</span>}
+                      {source.published_at && <time>{source.published_at}</time>}
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </li>
+  );
+}
+
 function KeywordCard({ keywords, date }: { keywords: DailyKeyword[]; date?: string }) {
   const maxHeat = Math.max(1, ...keywords.map((item) => Math.abs(Number(item.heat) || 0)));
   return (
@@ -571,7 +751,7 @@ export function DailyBriefBoard() {
             <div className={b.stats}>
               {day && <span>日期 {day}</span>}
               {sections.length > 0 && <span>{sections.length} 个板块</span>}
-              {itemCount > 0 && <span>{itemCount} 条要闻</span>}
+              {itemCount > 0 && <span>{itemCount} 篇资讯</span>}
               {daily?.date && <span>热词与聚类 {daily.date}</span>}
             </div>
           )}
@@ -595,12 +775,26 @@ export function DailyBriefBoard() {
                   <span className="industry-head-logo">{section.name.slice(0, 1)}</span>
                   <div>
                     <h2>{section.name}</h2>
-                    <p>{section.items.length} 条要闻 · 点击标题打开原文</p>
+                    <p>
+                      {section.cards?.length
+                        ? `${section.cards.length} 个新进展 · 综合 ${section.items.length} 篇资讯`
+                        : `${section.items.length} 条要闻 · 点击标题打开原文`}
+                    </p>
                   </div>
                 </div>
               </div>
               <div className={b.sectionBody}>
-                {section.items.length ? (
+                {section.cards?.length ? (
+                  <ol className={b.cards}>
+                    {section.cards.map((card, index) => (
+                      <NewsCard
+                        card={card}
+                        index={index}
+                        key={`${card.id || card.url || card.title}-${index}`}
+                      />
+                    ))}
+                  </ol>
+                ) : section.items.length ? (
                   <ol className={b.items}>
                     {section.items.map((item, index) => (
                       <BriefRow item={item} key={`${item.url || item.title}-${index}`} />
@@ -683,7 +877,7 @@ export function DailyBriefBoard() {
         {state.status === "ok" && (
           <div className={b.foot}>
             <p>
-              数据窗口：{subtitle || "最近 24 小时"}。日报由规则自动生成，不依赖 LLM；摘要为原文节选，点击标题打开原文。
+              数据窗口：{subtitle || "最近 24 小时"}。卡片结论由同一事件的多篇资讯归并，点击「查看参考」可展开原文列表并逐条打开来源。
             </p>
             {md?.foot && <p>{md.foot.replace(/\s+/g, " ").trim()}</p>}
           </div>

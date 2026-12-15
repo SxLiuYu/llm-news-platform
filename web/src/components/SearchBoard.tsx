@@ -15,6 +15,7 @@ type Signal = {
   title_zh?: string;
   summary?: string;
   summary_zh?: string;
+  gist_zh?: string;
   url?: string;
   source?: { id?: string; name?: string; tier?: string };
   content_type?: string;
@@ -96,7 +97,8 @@ function ResultRow({ signal }: { signal: Signal }) {
   const titleZh = readableTitle(originalTitle, signal.title_zh);
   const summary = signal.summary || "";
   const summaryZh = signal.summary_zh || "";
-  const shownSummary = summaryZh || summary;
+  const gist = signal.gist_zh || "";
+  const shownSummary = summaryZh || gist || summary;
   const href = safeUrl(signal.url);
   const topics = (signal.topics ?? []).map(topicLabel).filter(Boolean).slice(0, 3);
   const channels = (signal.channels ?? [])

@@ -895,9 +895,57 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         if sections:
             titles = [entry["title"] for section in sections for entry in section["items"]]
             zh_by_title = _titles_zh(titles)
+            entries = [entry for section in sections for entry in section["items"]]
+            urls = sorted({entry.get("url") or "" for entry in entries if entry.get("url")})
+            row_by_url: dict[str, dict[str, Any]] = {}
+            row_by_title: dict[str, dict[str, Any]] = {}
+            for start in range(0, len(urls), 300):
+                chunk = urls[start : start + 300]
+                marks = ",".join("?" for _ in chunk)
+                for row in db.query(
+                    "SELECT s.signal_id, s.title, s.url, s.source_id, s.published_at, s.summary, "
+                    "s.entities, s.topics, s.analysis, src.name AS src_name, src.tier AS src_tier "
+                    "FROM signals s LEFT JOIN sources src ON src.source_id = s.source_id "
+                    f"WHERE s.url IN ({marks})",
+                    tuple(chunk),
+                ):
+                    item = dict(row)
+                    row_by_url[str(item.get("url") or "")] = item
+                    row_by_title.setdefault(str(item.get("title") or ""), item)
+            for entry in entries:
+                entry["title_zh"] = zh_by_title.get(entry["title"]) or entry["title"]
+                row = row_by_url.get(str(entry.get("url") or "")) or row_by_title.get(
+                    str(entry.get("title") or "")
+                )
+                if not row:
+                    entry["gist_zh"] = entry.get("summary_zh") or entry.get("summary") or ""
+                    continue
+                analysis = load_json(row.get("analysis"), {})
+                if not isinstance(analysis, dict):
+                    analysis = {}
+                stored_title = str(analysis.get("title_zh") or "").strip()
+                if stored_title and stored_title != entry["title"]:
+                    entry["title_zh"] = stored_title
+                entry["signal_id"] = row.get("signal_id")
+                entry["source"] = entry.get("source") or row.get("src_name") or ""
+                entry["source_tier"] = row.get("src_tier") or ""
+                entry["entities"] = load_json(row.get("entities"), [])
+                entry["topics"] = _topics_zh(row.get("topics"))
+                points = analysis.get("points_zh")
+                entry["points_zh"] = points if isinstance(points, list) else []
+                entry["gist_zh"] = (
+                    str(analysis.get("gist_zh") or "").strip()
+                    or str(analysis.get("summary_zh") or "").strip()
+                    or entry.get("summary") or ""
+                )
+            _fill_summary_zh(entries)
+            for entry in entries:
+                if not entry.get("gist_zh"):
+                    entry["gist_zh"] = entry.get("summary_zh") or entry.get("summary") or ""
+            from . import explain as _explain
+
             for section in sections:
-                for entry in section["items"]:
-                    entry["title_zh"] = zh_by_title.get(entry["title"]) or entry["title"]
+                section["cards"] = _explain.build_event_cards(section["items"])
         return subtitle, sections
 
     def _enrich_daily(payload: dict[str, Any]) -> dict[str, Any]:
@@ -1093,7 +1141,10 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                 analysis = {}
             stored_zh = str(analysis.get("title_zh") or "").strip()
             summary = _entry_summary(row.get("summary"))
-            stored_summary_zh = str(analysis.get("summary_zh") or "").strip() if summary else ""
+            stored_gist_zh = str(analysis.get("gist_zh") or "").strip()
+            stored_summary_zh = (
+                stored_gist_zh or str(analysis.get("summary_zh") or "").strip()
+            )
             content_type = str(row.get("content_type") or "article")
             items.append(
                 {
@@ -1101,7 +1152,8 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                     "title": title,
                     "title_zh": stored_zh,
                     "summary": summary,
-                    "summary_zh": truncate(stored_summary_zh, SUMMARY_MAX_CHARS) if summary else "",
+                    "summary_zh": truncate(stored_summary_zh, SUMMARY_MAX_CHARS) if stored_summary_zh else "",
+                    "gist_zh": truncate(stored_gist_zh, SUMMARY_MAX_CHARS) if stored_gist_zh else "",
                     "url": row.get("url") or "",
                     "source": row.get("source") or "",
                     "kind": "news",
@@ -1285,14 +1337,18 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             title = str(row.get("title") or "").strip()
             stored_zh = str(analysis.get("title_zh") or "").strip()
             summary = _entry_summary(row.get("summary"))
-            stored_summary_zh = str(analysis.get("summary_zh") or "").strip() if summary else ""
+            stored_gist_zh = str(analysis.get("gist_zh") or "").strip()
+            stored_summary_zh = (
+                stored_gist_zh or str(analysis.get("summary_zh") or "").strip()
+            )
             content_type = str(row.get("content_type") or "article")
             return {
                 "date": datetime.fromtimestamp(stamp, tz=timezone.utc).strftime("%Y-%m-%d"),
                 "title": title,
                 "title_zh": stored_zh,
                 "summary": summary,
-                "summary_zh": truncate(stored_summary_zh, SUMMARY_MAX_CHARS) if summary else "",
+                "summary_zh": truncate(stored_summary_zh, SUMMARY_MAX_CHARS) if stored_summary_zh else "",
+                "gist_zh": truncate(stored_gist_zh, SUMMARY_MAX_CHARS) if stored_gist_zh else "",
                 "url": row.get("url") or "",
                 "source": row.get("source") or "",
                 "content_type": content_type,
@@ -1319,6 +1375,8 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                 if len(papers) < limit:
                     papers.append(build_entry(row))
             elif tech_re.search(title) and not tech_noise_re.search(title):
+                if re.fullmatch(r"[A-Za-z0-9_.-]+\s*/\s*[A-Za-z0-9_.-]+", title):
+                    continue
                 if key in seen_articles:
                     continue
                 seen_articles.add(key)

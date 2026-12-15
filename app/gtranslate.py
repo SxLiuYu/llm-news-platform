@@ -17,6 +17,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from . import glossary
 from .util import map_concurrent
 
 log = logging.getLogger("gtranslate")
@@ -31,12 +32,28 @@ TIMEOUT = 15
 # Google's generic translator turns product names into literal Chinese (Claude
 # Haiku once came back as "克劳德俳句"). Keep the names that readers and search
 # engines rely on in their original Latin form while translating the rest.
+# The first pattern covers model families as a whole, including Unicode
+# hyphens (GPT\u20116.3) and hyphenated suffixes (Qwen-SVG, GPT-6.3-Astra).
 _PROTECTED = [
     re.compile(
-        r"\b(?:Claude|GPT|Gemini|Qwen|Llama|Mistral|DeepSeek|Grok|Kimi|GLM|MiniMax|Skywork)"
-        r"(?:[-\s]?(?:Opus|Sonnet|Haiku|Pro|Max|Flash|Luna|Sol|Turbo))?"
-        r"(?:[-\s]?\d+(?:\.\d+)?(?:[-\w.]*)?)?\b",
-        re.I,
+        r"\b(?:GPT(?:[\u2011\-\s]?\d+[A-Za-z]*(?:\.\d+)*)?"
+        r"(?:(?:[\u2011\-]|\s)(?:[A-Z][A-Za-z0-9.]*|\d+[A-Za-z]*(?:\.\d+)*))*"
+        r"|Claude(?:(?:\s+(?:Opus|Sonnet|Haiku|Code))"
+        r"|(?:[\u2011\-\s]?\d+[A-Za-z]*(?:\.\d+)*)"
+        r"|(?:[\u2011\-][A-Za-z0-9][\w.]*))*"
+        r"|Gemini(?:(?:\s+[A-Z][\w.]*)"
+        r"|(?:[\u2011\-\s]?\d+[A-Za-z]*(?:\.\d+)*)"
+        r"|(?:[\u2011\-][A-Za-z0-9][\w.]*))*"
+        r"|Qwen(?:\d+(?:\.\d+)*[A-Za-z]*)?"
+        r"(?:[\u2011\-][A-Za-z0-9][\w.]*)*"
+        r"(?:\s+\d+(?:\.\d+)*[A-Za-z]*)?"
+        r"(?:\s+[A-Z][\w.]*)?"
+        r"|(?:Llama|Mistral|DeepSeek|Grok|Kimi|GLM|MiniMax|Skywork)"
+        r"(?:[\u2011\-\s]?\d+[A-Za-z]*(?:\.\d+)*)?"
+        r"(?:[\u2011\-][A-Za-z0-9][\w.]*)*"
+        r"(?:\s+(?:[A-Z][\w.]*|\d+[A-Za-z]*(?:\.\d+)*))*"
+        r"|Seedream(?:\s*\d+(?:\.\d+)*)?|Seedance(?:\s*\d+(?:\.\d+)*)?"
+        r"|MedGemma(?:\s*\d+)?|Gemma(?:\s*\d+)?|Nano Banana(?:\s*\d+)?)\b",
     ),
     re.compile(
         r"\b(?:OpenAI|Anthropic|Google DeepMind|DeepMind|Mistral AI|Hugging Face|"
@@ -51,33 +68,86 @@ _PROTECTED = [
     re.compile(r"\b(?:SWE-bench|LiveBench|Terminal-Bench|Humanity's Last Exam|MMLU|GPQA|HLE)\b(?:\s*[\d.]+)?", re.I),
 ]
 _TOKEN = "D1TERM{}QXZ"
+_LATIN_ALNUM = re.compile(r"[A-Za-z0-9]")
 
 
-def _protect_terms(text: str) -> tuple[str, dict[str, str]]:
-    terms: dict[str, str] = {}
-    value = text
+def _protect_extra(text: str, terms: dict[str, str]) -> tuple[str, dict[str, str]]:
+    """Apply the legacy ``_PROTECTED`` patterns on top of glossary keep rules."""
     for pattern in _PROTECTED:
         def _swap(match: re.Match[str]) -> str:
             token = _TOKEN.format(len(terms))
             terms[token] = match.group(0)
             return token
 
-        value = pattern.sub(_swap, value)
-    return value, terms
+        text = pattern.sub(_swap, text)
+    return text, terms
+
+
+def _protect_terms(text: str) -> tuple[str, dict[str, str]]:
+    """Protect ``keep`` terms (names only, no pinned Chinese)."""
+    protected, terms = glossary.protect(text, actions=("keep",))
+    return _protect_extra(protected, terms)
+
+
+def _protect_for_target(
+    text: str,
+    *,
+    target: str,
+    preserve_terms: bool,
+    scope: str | None,
+) -> tuple[str, dict[str, str]]:
+    if target.lower().startswith("zh"):
+        # Chinese translations always protect glossary names and pin fixed
+        # renderings, regardless of the caller's preserve_terms flag.
+        protected, terms = glossary.protect(text, scope=scope, actions=("keep", "pin"))
+        return _protect_extra(protected, terms)
+    if preserve_terms:
+        return _protect_terms(text)
+    return text, {}
 
 
 def _restore_terms(text: str, terms: dict[str, str]) -> str:
-    value = text
-    for token, original in terms.items():
-        value = re.sub(rf"\s*{re.escape(token)}\s*", f" {original} ", value, flags=re.I)
-    return re.sub(r"\s+", " ", value).strip()
+    """Put protected terms back without adding spaces around punctuation.
+
+    The placeholder boundaries are kept as the translator returned them; a
+    space is inserted only when the placeholder is glued to a Latin letter or
+    digit (so ``xTOKEN`` never becomes ``xGPT-5``).
+    """
+    value = str(text or "")
+    if terms:
+        lookup = {token.upper(): original for token, original in terms.items()}
+        tokens = sorted(terms, key=len, reverse=True)
+        pattern = re.compile("|".join(re.escape(token) for token in tokens), re.I)
+
+        def _swap(match: re.Match[str]) -> str:
+            original = lookup.get(match.group(0).upper(), match.group(0))
+            start, end = match.start(), match.end()
+            left = value[start - 1] if start > 0 else ""
+            right = value[end] if end < len(value) else ""
+            prefix = " " if left and _LATIN_ALNUM.match(left) else ""
+            suffix = " " if right and _LATIN_ALNUM.match(right) else ""
+            return f"{prefix}{original}{suffix}"
+
+        value = pattern.sub(_swap, value)
+    value = re.sub(r"\s+", " ", value).strip()
+    return glossary.cleanup(value)
 
 
-def _request(texts: list[str], target: str, *, preserve_terms: bool = False) -> list[str] | None:
+def _request(
+    texts: list[str],
+    target: str,
+    *,
+    preserve_terms: bool = False,
+    scope: str | None = None,
+) -> list[str] | None:
     """One batched call; None when the endpoint failed or answered oddly."""
-    protected = [_protect_terms(text) for text in texts] if preserve_terms else [(text, {}) for text in texts]
+    is_zh = target.lower().startswith("zh")
+    protected = [
+        (text, *_protect_for_target(text, target=target, preserve_terms=preserve_terms, scope=scope))
+        for text in texts
+    ]
     params: list[tuple[str, str]] = [("client", "gtx"), ("sl", "auto"), ("tl", target), ("dt", "t")]
-    params.extend(("q", text) for text, _ in protected)
+    params.extend(("q", protected_text) for _, protected_text, _ in protected)
     url = f"{ENDPOINT}?{urllib.parse.urlencode(params)}"
     try:
         request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
@@ -88,11 +158,19 @@ def _request(texts: list[str], target: str, *, preserve_terms: bool = False) -> 
     if not isinstance(data, list) or len(data) != len(texts):
         return None
     out: list[str] = []
-    for item, (_, terms) in zip(data, protected, strict=False):
+    for item, (source, _, terms) in zip(data, protected, strict=False):
+        raw = ""
         if isinstance(item, list) and item and isinstance(item[0], str):
-            out.append(_restore_terms(item[0], terms))
-        else:
+            raw = item[0]
+        elif isinstance(item, str):
+            raw = item
+        if not raw:
             out.append("")
+            continue
+        value = _restore_terms(raw, terms)
+        if is_zh:
+            value = glossary.post_process(source, value, scope=scope)
+        out.append(value)
     return out
 
 
@@ -102,8 +180,14 @@ def translate_texts(
     target: str = "zh-CN",
     workers: int = 3,
     preserve_terms: bool = False,
+    scope: str | None = None,
 ) -> list[str]:
-    """Translate ``texts`` in order; failed entries come back as empty strings."""
+    """Translate ``texts`` in order; failed entries come back as empty strings.
+
+    For Chinese targets the glossary protects names, pins fixed terms before
+    the request and corrects the result afterwards. ``scope`` restricts rules
+    that declare a scope (e.g. ``title``); ``None`` applies all of them.
+    """
     items = [str(text or "").strip()[:MAX_ITEM_CHARS] for text in texts]
     if not items:
         return []
@@ -126,9 +210,9 @@ def translate_texts(
 
     def _run(batch: list[int]) -> tuple[list[int], list[str] | None]:
         payload = [items[index] for index in batch]
-        got = _request(payload, target, preserve_terms=preserve_terms)
+        got = _request(payload, target, preserve_terms=preserve_terms, scope=scope)
         if got is None:
-            got = _request(payload, target, preserve_terms=preserve_terms)  # one retry: the endpoint rate-limits bursts
+            got = _request(payload, target, preserve_terms=preserve_terms, scope=scope)  # one retry: the endpoint rate-limits bursts
         return batch, got
 
     for batch, got in map_concurrent(_run, batches, workers):

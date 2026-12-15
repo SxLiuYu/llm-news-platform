@@ -175,3 +175,38 @@
   margin-left: auto;
   flex: none;
 }
+
+/* narrow screens: the label sits above its value, actions stay on the right */
+@media (max-width: 900px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 6px;
+  }
+  .label {
+    grid-column: 1 / -1;
+  }
+  .value {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .input {
+    min-height: 40px;
+    font-size: 12px;
+  }
+  .editBtn,
+  .saveBtn,
+  .primary {
+    min-height: 40px;
+    padding: 6px 12px;
+  }
+  .tokenRow {
+    flex-wrap: wrap;
+  }
+  .tokenInput {
+    min-height: 40px;
+    font-size: 12px;
+  }
+  .offline {
+    flex-wrap: wrap;
+  }
+}

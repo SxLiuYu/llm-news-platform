@@ -1,7 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CATS, type CatId } from "../articles";
-import { HOT, TOP } from "../daily";
-import { TENCENT_SYMBOLS } from "../lib/tencent";
 import { matchSource, matchText, sourceInitial, type SourceGroup } from "../sources";
 import { SourceLogo } from "./SourceLogo";
 import s from "./SourceFlow.module.css";
@@ -24,11 +22,11 @@ type Props = {
 /** a bundle is eight thin strands, so a lane reads as a fibre cable rather than a single line */
 const STRANDS = [-7, -5, -3, -1, 1, 3, 5, 7];
 
-/** 平台信号源 as a map: the platforms on the left, strands flowing into the 日报 and 频道 cards on the right */
+/** 平台信号源 as a map: the platforms on the left, strands flowing into the two summary cards on the right */
 export function SourceFlow({ groups, today, subs, channelLabels, query, onToggle, onToggleGroup }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const chipEls = useRef<(HTMLButtonElement | null)[]>([]);
-  const sinkEls = useRef<(HTMLButtonElement | null)[]>([]);
+  const sinkEls = useRef<(HTMLElement | null)[]>([]);
   const listRef = useRef<HTMLDivElement>(null);
   const [geo, setGeo] = useState<Geo | null>(null);
   // 订阅 opens with 网页's feeds already out; the drawer stays mounted and slides its column open and shut
@@ -104,6 +102,8 @@ export function SourceFlow({ groups, today, subs, channelLabels, query, onToggle
   const selCat = sel ? CATS.find((c) => c.id === sel.cat) : undefined;
   const selOn = sel ? sel.items.filter((x) => x.on).length : 0;
   const selIdx = groups.findIndex((g) => g.cat === effCat);
+  const connected = groups.reduce((n, g) => n + g.items.filter((x) => x.on).length, 0);
+  const activePlatforms = groups.filter((g) => g.items.some((x) => x.on)).length;
 
   // the drawer scrolls its list so the first match sits in the middle
   useLayoutEffect(() => {
@@ -116,7 +116,6 @@ export function SourceFlow({ groups, today, subs, channelLabels, query, onToggle
     const hr = hit.getBoundingClientRect();
     list.scrollTop += hr.top - lr.top - (list.clientHeight - hr.height) / 2;
   }, [q, effCat, effOpen]);
-  const go = (id: string) => window.dispatchEvent(new CustomEvent("discovery-one-nav", { detail: { id } }));
   const toggleChip = (id: CatId) => {
     if (open && sideCat === id) setOpen(false);
     else {
@@ -288,16 +287,14 @@ export function SourceFlow({ groups, today, subs, channelLabels, query, onToggle
       </div>
 
       <div className={s.sinks}>
-        <button
-          type="button"
+        <div
+          className={s.sink}
           ref={(el) => {
             sinkEls.current[0] = el;
           }}
-          className={s.sink}
-          onClick={() => go("daily")}
         >
           <span className={s.sinkTop}>
-            <span className={s.sinkKicker}>Aggregates · 日报</span>
+            <span className={s.sinkKicker}>汇总 · 近 7 天条目</span>
             <span className={s.sinkValue}>
               {today}
               <i>条</i>
@@ -305,30 +302,28 @@ export function SourceFlow({ groups, today, subs, channelLabels, query, onToggle
           </span>
           <span className={s.sinkRows}>
             <span>
-              <i>AI 热点</i>
-              <b>{HOT.length}</b>
+              <i>已接入来源</i>
+              <b>{connected}</b>
             </span>
             <span>
-              <i>AI 概念股</i>
-              <b>{Object.values(TENCENT_SYMBOLS).reduce((n, list) => n + list.length, 0)}</b>
+              <i>启用平台</i>
+              <b>{activePlatforms}</b>
             </span>
             <span>
-              <i>AI 评分榜</i>
-              <b>{TOP.length}</b>
+              <i>已订阅频道</i>
+              <b>{subs}</b>
             </span>
           </span>
-          <span className={s.sinkNote}>每日按 AI 评分重新排序</span>
-        </button>
-        <button
-          type="button"
+          <span className={s.sinkNote}>按已接入信源统计</span>
+        </div>
+        <div
+          className={s.sink}
           ref={(el) => {
             sinkEls.current[1] = el;
           }}
-          className={s.sink}
-          onClick={() => go("ch")}
         >
           <span className={s.sinkTop}>
-            <span className={s.sinkKicker}>Aggregates · 频道</span>
+            <span className={s.sinkKicker}>汇总 · 频道</span>
             <span className={s.sinkValue}>
               {subs}
               <i>个</i>
@@ -341,8 +336,8 @@ export function SourceFlow({ groups, today, subs, channelLabels, query, onToggle
             {channelLabels.length > 3 && <em>+{channelLabels.length - 3}</em>}
             {channelLabels.length === 0 && <em>暂无订阅</em>}
           </span>
-          <span className={s.sinkNote}>已订阅的频道优先进入聚合</span>
-        </button>
+          <span className={s.sinkNote}>已订阅的频道设为启用</span>
+        </div>
       </div>
     </div>
   );

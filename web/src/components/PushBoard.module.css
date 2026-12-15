@@ -696,3 +696,74 @@
   color: #b42318;
   background: rgba(180, 35, 24, 0.08);
 }
+
+/* narrow screens: tighter margins, 40px taps, fields keep their columns but grow */
+@media (max-width: 900px) {
+  .head {
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 14px 12px;
+  }
+  .dateRow {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+  .h1 {
+    font-size: 24px;
+  }
+  .scroll {
+    padding: 14px 12px 28px;
+  }
+  .blockHead {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .toolsRow {
+    flex-wrap: wrap;
+  }
+  .segBtn {
+    height: 40px;
+    padding: 0 14px;
+  }
+  .pushNow {
+    height: 40px;
+  }
+  .card {
+    padding: 14px;
+  }
+  .field {
+    grid-template-columns: 68px minmax(0, 1fr) auto;
+    min-height: 40px;
+  }
+  .iconBtn {
+    min-width: 40px;
+    height: 40px;
+  }
+  .test {
+    height: 40px;
+    padding: 0 14px;
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    inset: -10px;
+  }
+  .tokenInput,
+  .editInput {
+    min-height: 40px;
+    font-size: 12px;
+  }
+  .codeCopy {
+    height: 40px;
+    padding: 0 12px;
+  }
+  .code {
+    padding: 12px 76px 12px 12px;
+  }
+  .toast {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    text-align: center;
+  }
+}

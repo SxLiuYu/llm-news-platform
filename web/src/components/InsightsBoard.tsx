@@ -163,6 +163,7 @@ type Industry = Source & {
 };
 type Product = {
   id: string;
+  group?: string;
   name: string;
   company: string;
   category: string;
@@ -214,7 +215,7 @@ type ModelsBoard = {
 };
 
 const EXT = { target: "_blank", rel: "noreferrer" };
-const compact = new Intl.NumberFormat("en", {
+const compact = new Intl.NumberFormat("zh-CN", {
   notation: "compact",
   maximumFractionDigits: 1,
 });
@@ -222,7 +223,7 @@ const dateText = (value?: string) => (value ? value.slice(0, 10) : "—");
 const numText = (value: number | string | null | undefined, digits = 1) => {
   const n = Number(value);
   return Number.isFinite(n)
-    ? n.toLocaleString("en", { maximumFractionDigits: digits })
+    ? n.toLocaleString("zh-CN", { maximumFractionDigits: digits })
     : "—";
 };
 
@@ -314,7 +315,7 @@ function Mark({
       {current && !failed ? (
         <img
           src={current}
-          alt={`${label} Logo`}
+          alt={`${label} 标志`}
           loading="lazy"
           onError={onError}
         />
@@ -333,7 +334,7 @@ function HeadLogo({ src, label }: { src: string; label: string }) {
   return (
     <img
       src={src}
-      alt={`${label} Logo`}
+      alt={`${label} 标志`}
       loading="lazy"
       onError={() => setFailed(true)}
     />
@@ -839,7 +840,7 @@ function TimelinePage() {
         style={{ gridColumn: "span 12" }}
       >
         <CardHead
-          brand="NEW"
+          brand="新"
           title="模型发布时间线"
           note={`近 ${timeline.data?.days ?? 60} 天 · 发布报道与 Hugging Face 新模型 · 共 ${timeline.data?.count ?? 0} 条`}
         >
@@ -979,6 +980,12 @@ function ModelsBoardPage() {
   );
 }
 
+const GROUP_LABELS: Record<string, string> = {
+  launches: "最新发布",
+  projects: "热门项目",
+  spaces: "在线试用",
+};
+
 function HardwareProductsPage() {
   const software = useApi<Products>("/api/products");
   const hardware = useApi<Products>("/api/hardware");
@@ -1025,25 +1032,22 @@ function HardwareProductsPage() {
               setSelectedId("");
             }}
             items={[
-              ["software", "AI 软件热榜"],
-              ["hardware", "AI 硬件热榜"],
+              ["software", "AI 软件"],
+              ["hardware", "AI 硬件"],
             ]}
           />
           <span>{items.length} 个</span>
           {mode === "software" && (
             <>
-              <span className="pd-source-badge red">
-                Product Hunt W{data?.primarySource?.week || "—"}
-              </span>
+              <span className="pd-source-badge red">Product Hunt</span>
               <span className="pd-source-badge gray">GitHub</span>
-              <span className="pd-source-badge orange">Hacker News</span>
-              <span className="pd-source-badge blue">App Store</span>
+              <span className="pd-source-badge blue">Hugging Face</span>
             </>
           )}
           <span className="pd-update-note">
             {mode === "hardware"
               ? `AI 硬件没有公开的自动数据来源，以下为 2026-12-07 核验的名单 · ${all.length} 个`
-              : `每周更新 · ${dateText(data?.generatedAt)}`}
+              : `每 4 小时随采集任务刷新 · 数据更新 ${dateText(data?.generatedAt)}`}
           </span>
         </div>
         <input
@@ -1099,7 +1103,9 @@ function HardwareProductsPage() {
               <div>
                 <div className="pd-product-title">
                   <strong>{item.name}</strong>
-                  {mode === "software" && <span>PH Weekly</span>}
+                  {mode === "software" && item.group && (
+                    <span>{GROUP_LABELS[item.group] ?? "软件"}</span>
+                  )}
                 </div>
                 <p
                   title={
@@ -1151,7 +1157,7 @@ function HardwareProductsPage() {
               </div>
               <section className="pd-evidence">
                 <div className="pd-evidence-brand">
-                  <strong>{source?.name || "Product Hunt"}</strong>
+                  <strong>{source?.name || "来源"}</strong>
                   <span>{source?.typeLabel || "产品发布/榜单"}</span>
                 </div>
                 <div className="pd-evidence-hero">
@@ -1165,7 +1171,7 @@ function HardwareProductsPage() {
                       {selected.company} ·{" "}
                       {mode === "hardware"
                         ? selected.priceLabel || "价格待核实"
-                        : "Product Hunt"}
+                        : source?.name || "来源"}
                     </p>
                   </div>
                 </div>
@@ -1218,15 +1224,16 @@ function HardwareProductsPage() {
             </motion.div>
           ) : (
             <div className="pd-empty-detail">
-              选择一个产品查看购买与活跃度证据。
+              选择一个产品查看详情。
             </div>
           )}
         </aside>
       </section>
       <footer className="pd-product-footer">
         <span>
-          {data?.sourceWeek || ""} ·{" "}
-          {data?.sourceWeek || dateText(data?.generatedAt)}
+          {mode === "hardware"
+            ? `固定名单 · 核验于 ${dateText(data?.generatedAt)}`
+            : `数据更新 ${dateText(data?.generatedAt)} · 每 4 小时随采集任务刷新`}
         </span>
         <p>
           {data?.methodology?.ordering ||
@@ -1273,7 +1280,7 @@ function BoardStatus({
 }) {
   const error = dashboard.error || industry.error;
   if (error && !dashboard.loading && !industry.loading) {
-    return <div className="pd-empty-detail">数据看板暂不可用：{error}</div>;
+    return <div className="pd-empty-detail">榜单暂不可用：{error}</div>;
   }
   return <BoardLoading />;
 }

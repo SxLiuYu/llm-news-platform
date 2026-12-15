@@ -3,6 +3,7 @@ import { createInteractive } from "../lib/interactive";
 import { apiPost } from "../lib/api";
 import { loadSnapshotMeta, toGroups, toIntros, type SnapshotMeta } from "../data/snapshot";
 import { CHANNEL_INTROS, SOURCE_GROUPS } from "../sources";
+import { APP_NAV } from "../content";
 import { Backdrop } from "./Backdrop";
 import { Sidebar } from "./Sidebar";
 import { Tip } from "./Tip";
@@ -18,14 +19,21 @@ const SoftwareProductsBoard = lazy(() =>
   import("./SoftwareProductsBoard").then((m) => ({ default: m.SoftwareProductsBoard })),
 );
 const SourcesBoard = lazy(() => import("./SourcesBoard").then((m) => ({ default: m.SourcesBoard })));
+const DailyBriefBoard = lazy(() =>
+  import("./DailyBriefBoard").then((m) => ({ default: m.DailyBriefBoard })),
+);
+const SearchBoard = lazy(() => import("./SearchBoard").then((m) => ({ default: m.SearchBoard })));
 
 /**
  * The app: the sidebar on the left, one board on the right. The menu is flat:
- * 模型 / 榜单 / 时间线 / 技术 / 产品 / 训练场, then the tools 订阅 / 推送 & 接口 / 设置.
+ * 今日 / 模型 / 榜单 / 时间线 / 技术 / 产品 / 训练场 / 搜索, then the tools
+ * 订阅 / 推送 & 接口 / 设置.
  */
 export function DiscoveryOneApp() {
   const root = useRef<HTMLDivElement>(null);
-  const [board, setBoard] = useState("models");
+  const [board, setBoard] = useState("daily");
+  // narrow screens (<= 900px) turn the sidebar into a drawer behind a top bar
+  const [drawerOpen, setDrawerOpen] = useState(false);
   // what the 订阅 board switches on lives here
   const [groups, setGroups] = useState(SOURCE_GROUPS);
   const [intros, setIntros] = useState(CHANNEL_INTROS);
@@ -115,14 +123,49 @@ export function DiscoveryOneApp() {
   useEffect(() => {
     const on = (e: Event) => {
       const d = (e as CustomEvent<{ id: string }>).detail;
-      if (d?.id) setBoard(d.id);
+      if (d?.id) {
+        setBoard(d.id);
+        setDrawerOpen(false);
+      }
+    };
+    const onDrawer = (e: Event) => {
+      const d = (e as CustomEvent<{ open?: boolean }>).detail;
+      setDrawerOpen(Boolean(d?.open));
     };
     addEventListener("discovery-one-nav", on);
-    return () => removeEventListener("discovery-one-nav", on);
+    addEventListener("discovery-one-drawer", onDrawer);
+    return () => {
+      removeEventListener("discovery-one-nav", on);
+      removeEventListener("discovery-one-drawer", onDrawer);
+    };
   }, []);
 
+  // a wider window leaves the drawer mode; Escape closes the drawer
+  useEffect(() => {
+    const mq = matchMedia("(max-width: 900px)");
+    const onChange = () => {
+      if (!mq.matches) setDrawerOpen(false);
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDrawerOpen(false);
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [drawerOpen]);
+
+  const boardLabel = APP_NAV.find((r) => r.id === board)?.label ?? "今日";
+
   const content =
-    board === "models" || board === "ranks" || board === "timeline" ? (
+    board === "daily" ? (
+      <DailyBriefBoard />
+    ) : board === "search" ? (
+      <SearchBoard />
+    ) : board === "models" || board === "ranks" || board === "timeline" ? (
       <InsightsBoard page={board} />
     ) : board === "products" ? (
       <>
@@ -146,13 +189,29 @@ export function DiscoveryOneApp() {
     ) : board === "settings" ? (
       <SettingsBoard />
     ) : (
-      <InsightsBoard page="models" />
+      <DailyBriefBoard />
     );
 
   return (
     <div className={s.app} ref={root}>
       <Backdrop />
+      <header className={s.mobileBar}>
+        <button
+          type="button"
+          className={s.menuBtn}
+          aria-label="打开导航"
+          aria-expanded={drawerOpen}
+          onClick={() => setDrawerOpen(true)}
+        >
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
+            <path d="M3 4.5h12M3 9h12M3 13.5h12" />
+          </svg>
+        </button>
+        <div className={s.mobileTitle}>{boardLabel}</div>
+      </header>
+      {drawerOpen && <div className={s.mask} onClick={() => setDrawerOpen(false)} aria-hidden />}
       <Sidebar
+        drawerOpen={drawerOpen}
         pipeline={
           data
             ? {
@@ -167,7 +226,9 @@ export function DiscoveryOneApp() {
             : null
         }
       />
-      <Suspense fallback={null}>{content}</Suspense>
+      <div className={s.content}>
+        <Suspense fallback={null}>{content}</Suspense>
+      </div>
       <Tip />
     </div>
   );

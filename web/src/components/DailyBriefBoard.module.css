@@ -1,0 +1,448 @@
+/* 今日要闻 (DailyBriefBoard). Uses the app tokens (--ink / --ink-sub / --rule /
+   --card / --reader / --accent) so both themes work inside .production-board. */
+
+.page {
+  padding: 28px 22px 80px;
+}
+
+.hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px 20px;
+  padding: 22px 24px;
+  margin-bottom: 20px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.heroMain {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.kicker {
+  color: var(--ink-sub);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+
+.heroTitle {
+  margin: 6px 0 0;
+  color: var(--ink);
+  font-size: clamp(22px, 2.6vw, 32px);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.heroSub {
+  margin: 8px 0 0;
+  color: var(--ink-sub);
+  font-size: 12.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 12px;
+  color: var(--ink-sub);
+  font-size: 11.5px;
+}
+
+.heroActions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.refresh,
+.retry {
+  padding: 8px 16px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  background: var(--reader);
+  color: var(--ink);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.refresh:hover:not(:disabled),
+.retry:hover {
+  background: var(--hover);
+}
+
+.refresh:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
+  gap: 20px;
+  align-items: start;
+}
+
+.layoutSingle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+.main {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.aside {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  position: sticky;
+  top: 16px;
+}
+
+.sectionBody {
+  padding: 6px 24px 16px;
+  min-width: 0;
+}
+
+.items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.item {
+  min-width: 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.item:first-child {
+  border-top: 0;
+}
+
+.itemHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  min-width: 0;
+}
+
+.itemTitle {
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+a.itemTitle:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.itemMeta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--ink-sub);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.itemOrig {
+  margin-top: 2px;
+  color: var(--ink-sub);
+  font-size: 11.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.itemSummary {
+  margin: 6px 0 0;
+  color: var(--ink-link);
+  font-size: 12.5px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.asideBody {
+  padding: 6px 18px 14px;
+  min-width: 0;
+}
+
+/* 今日热词 */
+.kwList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.kwRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px 30px 34px;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.kwTerm {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.kwBar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--hover);
+  overflow: hidden;
+}
+
+.kwBar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.kwHeat {
+  text-align: right;
+  color: var(--ink-sub);
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+
+.kwUp,
+.kwDown {
+  text-align: right;
+  font-size: 10.5px;
+}
+
+.kwUp {
+  color: var(--presence, #1e8a4c);
+}
+
+.kwDown {
+  color: var(--accent);
+}
+
+/* 每日聚类热度 */
+.hotList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.hotRow a,
+.hotStatic {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px;
+  border-radius: 10px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.hotRow a:hover {
+  background: var(--hover);
+}
+
+.hotRank {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--reader);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.hotText {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.hotText strong {
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.hotMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--ink-sub);
+  font-size: 11px;
+}
+
+/* Markdown fallback (old API without structured sections) */
+.md {
+  color: var(--ink-link);
+  font-size: 13px;
+  line-height: 1.7;
+  min-width: 0;
+}
+
+.md h3,
+.md h4,
+.md h5 {
+  margin: 12px 0 6px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.md h3 {
+  font-size: 18px;
+}
+
+.md h4 {
+  font-size: 16px;
+}
+
+.md h5 {
+  font-size: 14px;
+}
+
+.md p {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.md blockquote {
+  margin: 10px 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--accent);
+  background: var(--hover);
+  color: var(--ink-sub);
+}
+
+.md hr {
+  margin: 14px 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.md a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.md a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.mdList {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.mdList li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mdList li > span {
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.mdList li p {
+  margin: 4px 0 0;
+  color: var(--ink-sub);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.foot {
+  display: grid;
+  gap: 4px;
+  padding: 4px 4px 0;
+  color: var(--ink-sub);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.stateBox {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px 0;
+  color: var(--ink-sub);
+  font-size: 12.5px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+@media (max-width: 1080px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .aside {
+    position: static;
+  }
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: 18px 12px 60px;
+  }
+
+  .hero {
+    padding: 16px;
+    border-radius: 16px;
+  }
+
+  .sectionBody {
+    padding: 4px 16px 12px;
+  }
+
+  .itemHead {
+    align-items: flex-start;
+  }
+
+  .itemTitle {
+    font-size: 13.5px;
+  }
+
+  .kwRow {
+    grid-template-columns: minmax(0, 1fr) 48px 28px 30px;
+    gap: 6px;
+  }
+}

@@ -110,7 +110,7 @@ export const DELIVERY_CHANNELS: DeliveryChannelDef[] = [
     kind: "POST JSON",
     desc: "把日报的 JSON 结构原样 POST 给你的服务，可带 Bearer Token。",
     fields: [
-      { key: "endpoint", label: "Endpoint" },
+      { key: "endpoint", label: "接口地址" },
       { key: "token", label: "Bearer Token", secret: true },
     ],
   },

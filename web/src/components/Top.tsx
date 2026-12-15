@@ -6,9 +6,9 @@ import s from "./Top.module.css";
 /** the host clock's greeting: morning 7–12, afternoon 13–18, evening 19–06 */
 const greetingNow = () => {
   const h = new Date().getHours();
-  if (h >= 7 && h < 13) return "Good morning";
-  if (h >= 13 && h < 19) return "Good afternoon";
-  return "Good evening";
+  if (h >= 7 && h < 13) return "早上好";
+  if (h >= 13 && h < 19) return "下午好";
+  return "晚上好";
 };
 
 /** The top: three window lights, the avatar with its presence dot, the greeting and the collapse toggle */

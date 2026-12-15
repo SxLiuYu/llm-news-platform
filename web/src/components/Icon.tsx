@@ -2,7 +2,7 @@
 import type { ReactNode, SVGProps } from "react";
 
 export type Glyph =
-  | "daily" | "ov" | "arena" | "ch" | "src" | "push" | "settings" | "insights"
+  | "daily" | "search" | "ov" | "arena" | "ch" | "src" | "push" | "settings" | "insights"
   | "models" | "ranks" | "timeline" | "tech" | "products"
   | "trophy" | "star" | "dollar" | "fire" | "download" | "trend-up" | "trend-down";
 
@@ -46,6 +46,12 @@ const GLYPHS: Record<Glyph, ReactNode> = {
     <>
       <rect x="3.5" y="3.5" width="13" height="13" rx="2.5" />
       <path d="M3.5 7.5h13M7 3.5v4M7 11h6M7 13.8h3.5" />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="8.6" cy="8.6" r="4.8" />
+      <path d="M12.4 12.4 16.8 16.8" />
     </>
   ),
   ch: (

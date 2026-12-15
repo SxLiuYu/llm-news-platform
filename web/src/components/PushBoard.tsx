@@ -273,10 +273,10 @@ export function PushBoard({ snap }: { snap: SnapshotMeta | null }) {
     <div className={s.board}>
       <header className={s.head}>
         <div className={s.headLeft}>
-          <div className={s.headTitle}>Push & API</div>
+          <div className={s.headTitle}>推送与接口</div>
           <div className={s.dateRow}>
             <h1 className={s.h1}>推送 &amp; 接口</h1>
-            <span className={s.headNote}>把每日日报送到外部渠道，也把 Discovery One 接进你的 Agent</span>
+            <span className={s.headNote}>把每日日报送到外部渠道，也把大模型资讯平台接入你的智能体</span>
           </div>
         </div>
         <div className={s.stats}>
@@ -510,7 +510,7 @@ export function PushBoard({ snap }: { snap: SnapshotMeta | null }) {
               <p className={s.desc}>把日报、信号源与频道暴露给支持 MCP 的客户端，工具调用直接返回结构化数据。</p>
               <div className={s.fields}>
                 <div className={s.field}>
-                  <span className={s.fLabel}>Endpoint</span>
+                  <span className={s.fLabel}>接口地址</span>
                   <code className={s.fValue}>{mcpEndpoint}</code>
                   <span className={s.fActs}>
                     <button
@@ -563,10 +563,10 @@ export function PushBoard({ snap }: { snap: SnapshotMeta | null }) {
                   可用
                 </span>
               </header>
-              <p className={s.desc}>一个可直接安装的 Skill：让 Agent 读取今日日报，并把摘要转发到指定渠道。</p>
+              <p className={s.desc}>一个可直接安装的 Agent Skill：让智能体读取今日日报，并把摘要转发到指定渠道。</p>
               <div className={s.fields}>
                 <div className={s.field}>
-                  <span className={s.fLabel}>Endpoint</span>
+                  <span className={s.fLabel}>接口地址</span>
                   <code className={s.fValue}>{`${origin()}${skill?.endpoint ?? "/api/skill/manifest"}`}</code>
                   <span className={s.fActs}>
                     <button

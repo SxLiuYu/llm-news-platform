@@ -88,7 +88,7 @@ function List({
         {!items.length && <div className="industry-rank-empty">{empty}</div>}
       </div>
       <div className="industry-card-foot">
-        点击标题打开原文；按发布时间倒序，只保留最近 40 条。英文标题为机器翻译，下方保留原文。
+        点击标题打开原文；按发布时间倒序，最多显示 40 条。英文标题为机器翻译，下方保留原文。
       </div>
     </section>
   );
@@ -119,14 +119,14 @@ export function TechBoard() {
             <List
               mark="论"
               title="论文"
-              note={`arXiv、JMLR、Nature 等 · ${papers.length} 条 · 数据更新 ${updated}`}
+              note={`arXiv、HF Papers 等 · 共 ${papers.length} 条，显示前 ${Math.min(papers.length, 40)} 条 · 数据更新 ${updated}`}
               items={papers}
               empty="暂无论文"
             />
             <List
               mark="文"
               title="技术文章"
-              note={`标题含技术关键词的报道 · ${articles.length} 条 · 数据更新 ${updated}`}
+              note={`标题含技术关键词的报道 · 共 ${articles.length} 条，显示前 ${Math.min(articles.length, 40)} 条 · 数据更新 ${updated}`}
               items={articles}
               empty="暂无技术文章"
             />

@@ -118,3 +118,25 @@
   white-space: nowrap;
   pointer-events: none;
 }
+
+/* narrow screens: 40px tap targets for the theme buttons and the drawer toggle */
+@media (max-width: 900px) {
+  .light {
+    top: 6px;
+    width: 40px;
+    height: 40px;
+  }
+  .light svg {
+    width: 16px;
+    height: 16px;
+  }
+  .toggle {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+  }
+  .toggle svg {
+    left: 13px;
+    top: 13px;
+  }
+}

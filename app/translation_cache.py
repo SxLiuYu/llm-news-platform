@@ -22,7 +22,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import gtranslate
+from . import glossary, gtranslate
 from .reader.translate import needs_zh
 
 log = logging.getLogger("zhcache")
@@ -104,8 +104,9 @@ def _translate_batch(path: Path, texts: list[str]) -> dict[str, str]:
     for text, zh in zip(texts, translated, strict=False):
         value = normalize(zh)
         if value:
-            # a source kept verbatim (product names, mixed titles) counts as settled
-            updates[cache_key(text)] = value
+            # a source kept verbatim (product names, mixed titles) counts as settled;
+            # glossary post rules also repair entries translated by an older build
+            updates[cache_key(text)] = normalize(glossary.post_process(text, value))
     if updates:
         _store(path, updates)
     return updates
@@ -170,7 +171,9 @@ def _resolve(
             continue
         hit = cache.get(cache_key(text))
         if hit:
-            results.append(hit)
+            # idempotent post correction so entries written before a glossary
+            # rule existed still benefit without rewriting the cache file
+            results.append(glossary.post_process(text, hit))
             continue
         results.append(text)
         if needs_zh(text) and text not in seen:

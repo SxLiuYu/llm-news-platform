@@ -366,3 +366,49 @@
     transition: none;
   }
 }
+
+/* narrow screens: tighter margins, 40px subscribe buttons, search takes the remaining row */
+@media (max-width: 900px) {
+  .head {
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 14px 12px;
+  }
+  .dateRow {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+  .h1 {
+    font-size: 24px;
+  }
+  .scroll {
+    padding: 14px 12px 28px;
+  }
+  .blockHead {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .search {
+    flex: 1 1 150px;
+    width: auto;
+    min-width: 0;
+    height: 40px;
+    margin-left: 0;
+  }
+  .search input {
+    height: 100%;
+    font-size: 13px;
+  }
+  .clear {
+    width: 32px;
+    height: 32px;
+  }
+  .chCard {
+    flex-basis: 200px;
+  }
+  .subBtn {
+    height: 40px;
+    min-width: 100px;
+    font-size: 12px;
+  }
+}

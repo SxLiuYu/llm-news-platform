@@ -1169,3 +1169,100 @@
 .hiddenTab {
   display: none;
 }
+
+/* narrow screens: tighter margins, 40px taps, the add/edit modal scrolls inside the board */
+@media (max-width: 900px) {
+  .head {
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 14px 12px;
+  }
+  .dateRow {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+  .h1 {
+    font-size: 24px;
+  }
+  .scroll {
+    padding: 14px 12px 28px;
+  }
+  .blockHead {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .tabs {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tab {
+    flex: none;
+    min-height: 40px;
+    padding: 8px 14px;
+    white-space: nowrap;
+  }
+  .card {
+    padding: 14px;
+  }
+  .input {
+    height: 40px;
+    font-size: 12px;
+  }
+  .select {
+    height: 40px;
+    font-size: 12px;
+    background-position: calc(100% - 14px) 18px, calc(100% - 10px) 18px;
+  }
+  .iconBtn {
+    min-width: 40px;
+    height: 40px;
+  }
+  .test,
+  .addBtn,
+  .defaultBtn,
+  .chip {
+    height: 40px;
+  }
+  .danger {
+    height: 40px;
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    inset: -10px;
+  }
+  .banner {
+    flex-wrap: wrap;
+  }
+  .customRow {
+    flex-wrap: wrap;
+  }
+  .modalScrim {
+    place-items: start center;
+    padding: 10px;
+    overflow-y: auto;
+  }
+  .modal {
+    padding: 16px 14px 14px;
+  }
+  .modalF .input,
+  .modalF .select {
+    height: 40px;
+    font-size: 12px;
+  }
+  .modalFoot {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .modalNote {
+    white-space: normal;
+  }
+  .modalActs {
+    justify-content: flex-end;
+  }
+  .modalActs .test,
+  .modalActs .saveBtn {
+    height: 40px;
+  }
+}

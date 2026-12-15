@@ -172,7 +172,7 @@
   text-overflow: ellipsis;
 }
 
-/* the repo entry pinned to the sidebar's foot; the label folds away on the rail */
+/* the brand pill pinned to the sidebar's foot; the label folds away on the rail */
 .ghStar {
   position: absolute;
   left: 16px;
@@ -187,17 +187,13 @@
   color: var(--ink-sub);
   background: var(--hover);
   box-shadow: inset 0 0 0 1px var(--glass-rim);
-  text-decoration: none;
-  transition: color 0.14s, background 0.14s;
-}
-.ghStar:hover {
-  color: var(--ink-hi);
-  background: var(--key);
 }
 .ghMark {
   flex: none;
   width: 15px;
   height: 15px;
+  border-radius: 4px;
+  object-fit: cover;
 }
 .ghLabel {
   flex: 1;
@@ -206,12 +202,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font: 500 12px/1 var(--sans);
-}
-.ghStarIcon {
-  flex: none;
-  width: 13px;
-  height: 13px;
-  color: var(--accent);
 }
 @container (width <= 210px) {
   .ghLabel {
@@ -227,5 +217,31 @@
 @media (max-height: 640px) {
   .ghStar {
     display: none;
+  }
+}
+
+/* narrow screens: the sidebar leaves the flow and becomes a drawer off the left edge, opened by the top bar */
+@media (max-width: 900px) {
+  .side {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 60;
+    width: min(292px, calc(100vw - 44px));
+    height: 100%;
+    border-radius: 0 var(--radius) var(--radius) 0;
+    transform: translateX(-104%);
+    visibility: hidden;
+    transition:
+      transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0.24s;
+  }
+  .side[data-drawer="open"] {
+    transform: none;
+    visibility: visible;
+  }
+  .clip {
+    border-radius: 0 var(--radius) var(--radius) 0;
   }
 }

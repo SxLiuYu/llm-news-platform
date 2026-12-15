@@ -53,7 +53,7 @@ discovery-one = "app.cli:main"
 include = ["app*"]
 
 [tool.setuptools.package-data]
-app = ["board_snapshots/*.json", "board_logos/*", "board_media/*", "board_funding_logos.json"]
+app = ["board_snapshots/*.json", "board_logos/*", "board_media/*", "board_funding_logos.json", "glossary_zh.json"]
 
 # The workbench is built separately into site/app and served by the API;
 # nothing outside the Python package ships in the wheel.

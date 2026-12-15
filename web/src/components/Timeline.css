@@ -222,3 +222,47 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* narrow screens: single column, tighter padding, 40px tap rows */
+@media (max-width: 900px) {
+  .industry-timeline {
+    padding: 4px 14px 14px;
+  }
+  .industry-timeline-row {
+    grid-template-columns: 70px 14px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .industry-timeline-body a {
+    padding: 12px 0;
+    margin: -12px 0;
+    font-size: 13px;
+  }
+  .industry-timeline-orig {
+    font-size: 11px;
+  }
+  .industry-livebench-meta {
+    padding: 12px 14px 2px;
+    gap: 4px 16px;
+  }
+  .product-live-intro {
+    padding: 12px 14px 2px;
+  }
+  .product-live-row {
+    min-height: 44px;
+    padding: 12px 14px;
+  }
+  .product-live-title {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+  .product-live-title strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .product-live-summary {
+    font-size: 12.5px;
+  }
+  .product-live-foot {
+    padding: 8px 14px 0;
+  }
+}

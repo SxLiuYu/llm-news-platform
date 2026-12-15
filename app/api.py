@@ -28,6 +28,7 @@ from .config import Settings, get_settings
 from .databoard import load_board
 from .db import Database, init_database
 from .fetch import FetchError, validate_url
+from .glossary import hf_task_zh
 from .mcp_server import handle_payload
 from .onboarding import OnboardingError, ProbeError, probe, run_trial, save_candidate
 from .onboarding.agent import record_probe
@@ -47,33 +48,13 @@ from .util import load_json
 
 log = logging.getLogger("api")
 
-# Hugging Face pipeline tags shown on the 模型 / 时间线 boards. Model names
-# stay as published; only the one-line task label is mapped to Chinese.
-_HF_TASK_ZH = {
-    "text-generation": "文本生成",
-    "image-text-to-text": "图文理解与生成",
-    "text-to-image": "文生图",
-    "image-to-image": "图像转换",
-    "image-to-video": "图生视频",
-    "text-to-video": "文生视频",
-    "image-to-3d": "图生 3D",
-    "text-to-speech": "语音合成",
-    "text-to-audio": "文生音频",
-    "audio-to-audio": "语音转换",
-    "automatic-speech-recognition": "语音识别",
-    "audio-text-to-text": "语音对话",
-    "image-text-to-video": "图文生视频",
-    "any-to-any": "任意模态互转",
-    "robotics": "机器人",
-    "other": "其他",
-}
-
 
 def _task_zh(task: str | None) -> str:
+    """Chinese label for a Hugging Face pipeline tag; model names stay as-is."""
     key = str(task or "").strip()
     if not key:
         return "新模型"
-    return _HF_TASK_ZH.get(key, key)
+    return hf_task_zh(key) or key
 
 
 class ProbeRequest(BaseModel):
@@ -635,32 +616,38 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     def briefs(kind: str | None = None, limit: int = Query(default=20, ge=1, le=100)) -> dict[str, Any]:
         return {"briefs": list_briefs(db, kind, limit)}
 
-    @app.get("/api/briefs/latest")
-    def brief_latest(kind: str = "daily") -> dict[str, Any]:
+    @app.api_route("/api/briefs/latest", methods=["GET", "HEAD"])
+    def brief_latest(request: Request, kind: str = "daily") -> Response:
         row = latest_brief(db, kind)
         if not row:
             raise HTTPException(status_code=404, detail=f"no {kind} brief yet")
-        return row
+        # Additive fields for the 今日要闻 board: the Markdown stays the source
+        # of truth, sections/subtitle just save the client from re-parsing it
+        # (and attach title_zh from stored analysis / the translation cache).
+        subtitle, sections = _brief_sections(str(row.get("markdown") or ""))
+        row["subtitle"] = subtitle
+        row["sections"] = sections
+        return cached_json(row, request)
 
-    @app.get("/api/daily")
-    def daily_latest() -> dict[str, Any]:
+    @app.api_route("/api/daily", methods=["GET", "HEAD"])
+    def daily_latest(request: Request) -> Response:
         row = db.query_one(
             "SELECT day, payload FROM briefs WHERE kind='daily' AND payload IS NOT NULL "
             "ORDER BY day DESC LIMIT 1"
         )
         if not row:
             raise HTTPException(status_code=404, detail="no daily payload yet")
-        return json.loads(row["payload"])
+        return cached_json(_enrich_daily(json.loads(row["payload"])), request)
 
-    @app.get("/api/daily/{day}")
-    def daily_by_day(day: str) -> dict[str, Any]:
+    @app.api_route("/api/daily/{day}", methods=["GET", "HEAD"])
+    def daily_by_day(request: Request, day: str) -> Response:
         row = db.query_one(
             "SELECT day, payload FROM briefs WHERE kind='daily' AND day=?",
             (day,),
         )
         if not row or not row.get("payload"):
             raise HTTPException(status_code=404, detail=f"no daily payload for {day}")
-        return json.loads(row["payload"])
+        return cached_json(_enrich_daily(json.loads(row["payload"])), request)
 
     @app.get("/api/stocks")
     def stocks(market: str = Query(default="us", pattern="^(us|cn|hk)$")) -> dict[str, Any]:
@@ -792,6 +779,141 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         for entry in entries:
             if not entry.get("title_zh"):
                 entry["title_zh"] = by_title.get(str(entry.get("title") or "")) or entry.get("title") or ""
+
+    def _titles_zh(titles: list[str]) -> dict[str, str]:
+        """Chinese titles from stored analysis first, then the shared cache."""
+        wanted = sorted({title for title in titles if title})
+        out: dict[str, str] = {}
+        for start in range(0, len(wanted), 400):
+            chunk = wanted[start : start + 400]
+            marks = ",".join("?" for _ in chunk)
+            rows = db.query(
+                f"SELECT title, analysis FROM signals WHERE title IN ({marks})", tuple(chunk)
+            )
+            for item in rows:
+                analysis = load_json(item.get("analysis"), {})
+                zh = str(analysis.get("title_zh") or "").strip() if isinstance(analysis, dict) else ""
+                if zh and zh != item["title"]:
+                    out[str(item["title"])] = zh
+        missing = [title for title in wanted if title not in out]
+        if missing:
+            translated = translation_cache.translate_cached(
+                missing, path=zh_cache_path, enabled=google_translate
+            )
+            for title, zh in zip(missing, translated, strict=False):
+                text = str(zh or "").strip()
+                if text and text != title:
+                    out[title] = text
+        return out
+
+    def _brief_sections(markdown: str) -> tuple[str, list[dict[str, Any]]]:
+        """Split a brief's Markdown into subtitle + sections with title_zh.
+
+        The stored Markdown is the source of truth; this only re-groups its
+        ``##`` sections and ``- **[title](url)** — source · time`` items so the
+        board can show Chinese titles without re-running the brief pipeline.
+        """
+        subtitle = ""
+        sections: list[dict[str, Any]] = []
+        current: dict[str, Any] | None = None
+        item: dict[str, Any] | None = None
+        for raw in markdown.splitlines():
+            line = raw.rstrip()
+            if line.startswith("> ") and not subtitle and not sections:
+                subtitle = line[2:].strip()
+                continue
+            if line.startswith("## "):
+                current = {"name": line[3:].strip(), "items": []}
+                sections.append(current)
+                item = None
+                continue
+            if line.startswith("- **["):
+                match = re.match(r"^- \*\*\[(.+?)\]\((.*)\)\*\* — (.*)$", line)
+                if match and current is not None:
+                    title, url, meta = match.groups()
+                    source, _, published = meta.partition(" · ")
+                    item = {
+                        "title": title.strip(),
+                        "url": url.strip(),
+                        "source": source.strip(),
+                        "published_at": published.strip(),
+                        "summary": "",
+                    }
+                    current["items"].append(item)
+                continue
+            if current is not None and item is not None and raw.startswith("  ") and line.strip():
+                summary = line.strip()
+                item["summary"] = f"{item['summary']} {summary}".strip()
+                continue
+            if not line.strip() or line.startswith("---"):
+                item = None
+        if sections:
+            titles = [entry["title"] for section in sections for entry in section["items"]]
+            zh_by_title = _titles_zh(titles)
+            for section in sections:
+                for entry in section["items"]:
+                    entry["title_zh"] = zh_by_title.get(entry["title"]) or entry["title"]
+        return subtitle, sections
+
+    def _enrich_daily(payload: dict[str, Any]) -> dict[str, Any]:
+        """Attach signal titles/links and Chinese labels to a daily payload.
+
+        ``hot`` and ``top`` entries only carry signal ids; the board needs a
+        title and link to make a card. ``keywords`` already has term_zh, but
+        older payloads were built with translation off, so fill misses too.
+        """
+        hot = payload.get("hot") if isinstance(payload.get("hot"), list) else []
+        top = payload.get("top") if isinstance(payload.get("top"), list) else []
+        entries = [entry for entry in [*hot, *top] if isinstance(entry, dict)]
+        ids = sorted({str(entry.get("id")) for entry in entries if entry.get("id")})
+        info: dict[str, dict[str, Any]] = {}
+        for start in range(0, len(ids), 400):
+            chunk = ids[start : start + 400]
+            marks = ",".join("?" for _ in chunk)
+            for row in db.query(
+                "SELECT s.signal_id, s.title, s.url, s.analysis, src.name AS src_name "
+                "FROM signals s LEFT JOIN sources src ON src.source_id = s.source_id "
+                f"WHERE s.signal_id IN ({marks})",
+                tuple(chunk),
+            ):
+                info[str(row["signal_id"])] = dict(row)
+        if info:
+            zh = _titles_zh([str(row.get("title") or "") for row in info.values()])
+            for row in info.values():
+                row["title_zh"] = zh.get(str(row.get("title") or "")) or str(row.get("title") or "")
+        for entry in entries:
+            row = info.get(str(entry.get("id")))
+            if not row:
+                continue
+            if not entry.get("title"):
+                entry["title"] = row.get("title") or ""
+            entry["title_zh"] = row.get("title_zh") or entry.get("title") or ""
+            if not entry.get("url"):
+                entry["url"] = row.get("url") or ""
+            if not entry.get("source"):
+                entry["source"] = row.get("src_name") or ""
+        keywords = payload.get("keywords") if isinstance(payload.get("keywords"), list) else []
+        pending = [
+            str(entry.get("term") or "")
+            for entry in keywords
+            if isinstance(entry, dict)
+            and not str(entry.get("term_zh") or "").strip()
+            and str(entry.get("term") or "")
+            and re.search(r"[A-Za-z]", str(entry.get("term") or ""))
+        ]
+        if pending:
+            translated = translation_cache.translate_cached(
+                pending, path=zh_cache_path, enabled=google_translate
+            )
+            by_term = dict(zip(pending, translated, strict=False))
+            for entry in keywords:
+                if not isinstance(entry, dict) or str(entry.get("term_zh") or "").strip():
+                    continue
+                term = str(entry.get("term") or "")
+                text = str(by_term.get(term) or "").strip()
+                if text and text != term:
+                    entry["term_zh"] = text
+        return payload
 
     def _hf_recent_models() -> list[dict[str, Any]]:
         """Top trending HF repos with their creation date (30 min cache).

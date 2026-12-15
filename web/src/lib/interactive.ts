@@ -79,6 +79,12 @@ export function createInteractive(
   const D_COL = opts.reduced ? 0.0001 : 0.7;
   const D_PILL = opts.reduced ? 0.0001 : 0.45;
 
+  // narrow screens (<= 900px): the sidebar is a drawer, always in its open layout at a viewport-fit width;
+  // the collapse toggle closes the drawer instead of folding the card into the rail
+  const narrowMq = matchMedia("(max-width: 900px)");
+  const narrowWidth = () => Math.max(220, Math.min(W_OPEN_APP, window.innerWidth - 44));
+  const openWidth = () => (narrowMq.matches ? narrowWidth() : W_OPEN_APP);
+
   /** each row carries its own y for the open sidebar and for the rail */
   const navOpen = (i: number) => nav[i].appY?.open ?? nav[i].yOpen;
   const navRail = (i: number) => nav[i].appY?.rail ?? nav[i].yRail;
@@ -91,7 +97,7 @@ export function createInteractive(
   let labelStart = 0;
 
   let active = 0;
-  const openPill: Rect = { x: 12, y: navOpen(0), w: W_OPEN_APP - 24, h: 40 };
+  const openPill: Rect = { x: 12, y: navOpen(0), w: openWidth() - 24, h: 40 };
   let pillSeg = {
     fx: openPill.x,
     fy: openPill.y,
@@ -128,7 +134,7 @@ export function createInteractive(
       fh: openPill.h,
       tx: 12,
       ty: navOpen(i),
-      tw: W_OPEN_APP - 24,
+      tw: openWidth() - 24,
       th: 40,
       start: nowS(),
     };
@@ -137,6 +143,7 @@ export function createInteractive(
 
   /** collapse / expand: the width eases over 0.7 s, the labels fade (in one after another when expanding) */
   const collapseTo = (to: 0 | 1) => {
+    if (narrowMq.matches) return;
     const now = nowS();
     cSeg = { from: c, to, start: now };
     cTarget = to;
@@ -147,18 +154,53 @@ export function createInteractive(
     // the article column reacts: when the sidebar folds away, it settles at a wider default
     window.dispatchEvent(new CustomEvent("discovery-one-workbench", { detail: { collapsed: to === 1 } }));
   };
-  const toggleSidebar = () => collapseTo(cTarget ? 0 : 1);
+  const toggleSidebar = () => {
+    if (narrowMq.matches) {
+      // on a phone the toggle is the drawer's close button
+      window.dispatchEvent(new CustomEvent("discovery-one-drawer", { detail: { open: false } }));
+      return;
+    }
+    collapseTo(cTarget ? 0 : 1);
+  };
 
   /** clicking the article column narrows the sidebar to its rail (ArticleList fires this event) */
   const onCollapse = () => {
+    if (narrowMq.matches) return;
     if (cTarget !== 1) collapseTo(1);
   };
   addEventListener("discovery-one-collapse", onCollapse);
   /** coming back from a board-owned reader opens the sidebar again */
   const onExpand = () => {
+    if (narrowMq.matches) return;
     if (cTarget !== 0) collapseTo(0);
   };
   addEventListener("discovery-one-expand", onExpand);
+
+  /** crossing the breakpoint resets the collapse state so the two layouts never fight */
+  const onNarrowChange = () => {
+    const now = nowS();
+    c = 0;
+    cTarget = 0;
+    labelDir = 0;
+    cSeg = { from: 0, to: 0, start: now };
+    openPill.x = 12;
+    openPill.y = navOpen(active);
+    openPill.w = openWidth() - 24;
+    openPill.h = 40;
+    pillSeg = {
+      fx: 12,
+      fy: navOpen(active),
+      fw: openPill.w,
+      fh: 40,
+      tx: 12,
+      ty: navOpen(active),
+      tw: openPill.w,
+      th: 40,
+      start: now,
+    };
+    side.style.transform = "";
+  };
+  narrowMq.addEventListener("change", onNarrowChange);
 
   // pointer and keyboard wiring
   const offs: Array<() => void> = [];
@@ -246,9 +288,14 @@ export function createInteractive(
   };
 
   const layout = (now: number, dt: number) => {
+    const narrowNow = narrowMq.matches;
+    if (narrowNow) {
+      cTarget = 0;
+      labelDir = 0;
+    }
     const kc = eIO((now - cSeg.start) / D_COL);
-    c = lerp(cSeg.from, cSeg.to, kc);
-    if (labelDir !== 0 && now - labelStart > 1.6) labelDir = 0;
+    c = narrowNow ? 0 : lerp(cSeg.from, cSeg.to, kc);
+    if (!narrowNow && labelDir !== 0 && now - labelStart > 1.6) labelDir = 0;
 
     const kp = eQ((now - pillSeg.start) / D_PILL);
     openPill.x = lerp(pillSeg.fx, pillSeg.tx, kp);
@@ -261,8 +308,22 @@ export function createInteractive(
 
     const H = sideH || side.clientHeight || 880;
     const elapsed = now - t0;
-    const W = Math.round(lerp(W_OPEN_APP, W_RAIL, c));
+    const W = narrowNow ? narrowWidth() : Math.round(lerp(W_OPEN_APP, W_RAIL, c));
     side.style.width = W + "px";
+    if (narrowNow) {
+      openPill.x = 12;
+      openPill.w = W - 24;
+      openPill.h = 40;
+    }
+    if (narrowNow) {
+      if (toggle.getAttribute("aria-label") !== "关闭菜单") {
+        toggle.setAttribute("aria-label", "关闭菜单");
+        toggle.setAttribute("aria-expanded", "true");
+      }
+    } else if (toggle.getAttribute("aria-label") === "关闭菜单") {
+      toggle.setAttribute("aria-label", cTarget === 1 ? "展开侧栏" : "收起侧栏");
+      toggle.setAttribute("aria-expanded", String(cTarget === 0));
+    }
 
     // the "+" and the call to action keep to the card's bottom; on shorter windows the queue slides up to meet them
     const openPlus = Math.max(H - 124, 596);
@@ -284,7 +345,7 @@ export function createInteractive(
     };
 
     // the top: window lights, avatar and greeting, the collapse toggle, two perforation strips, section heads
-    lights.forEach((e, i) => (e.style.left = lerp(22 + i * 24, 15 + i * 18, c) + "px"));
+    lights.forEach((e, i) => (e.style.left = (narrowNow ? 12 + i * 40 : lerp(22 + i * 24, 15 + i * 18, c)) + "px"));
     P(avatar, lerp(20, 22, c), 56);
     fade(hello, lab(0));
     hello.style.left = "76px";
@@ -385,6 +446,7 @@ export function createInteractive(
     dispose() {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      narrowMq.removeEventListener("change", onNarrowChange);
       removeEventListener("discovery-one-collapse", onCollapse);
       removeEventListener("discovery-one-expand", onExpand);
       offs.forEach((f) => f());

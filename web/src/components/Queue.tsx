@@ -19,6 +19,12 @@ const clock = (iso: string) => {
   return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 };
 
+const hm = (iso: string) => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
+
 /** The pipeline card: per stage a progress ring (the frame sets its arc), the stage, its inputs and its count */
 export function Queue({ stats }: { stats?: PipelineStats | null }) {
   const rows = stats
@@ -26,17 +32,23 @@ export function Queue({ stats }: { stats?: PipelineStats | null }) {
         {
           name: QUEUE[0].name,
           stock: `${stats.sources} 个源 → ${stats.signals} 条信号`,
-          time: stats.today ? `今日 +${stats.today}` : `${stats.signals} 条`,
-          phase: stats.running ? "采集运行中" : "已入库",
+          time: stats.lastWrite
+            ? hm(stats.lastWrite)
+            : stats.today != null
+              ? `今日 +${stats.today}`
+              : "",
+          timeTitle: stats.lastWrite ? "最近写入时间" : stats.today != null ? "今日新增信号" : undefined,
+          phase: stats.running === true ? "运行中" : stats.running === false ? "空闲" : "已入库",
         },
         {
           name: QUEUE[1].name,
-          stock: `${stats.channels} 个频道 · 日报已生成`,
+          stock: `${stats.channels} 个频道 · 看板快照`,
           time: clock(stats.generatedAt),
-          phase: "已评分",
+          timeTitle: "快照时间",
+          phase: "已更新",
         },
       ]
-    : QUEUE.map((job) => ({ name: job.name, stock: job.stock, time: "", phase: job.phase }));
+    : QUEUE.map((job) => ({ name: job.name, stock: job.stock, time: "", timeTitle: undefined, phase: job.phase }));
   return (
     <>
       <div className={s.card} data-part="card" />
@@ -68,7 +80,7 @@ export function Queue({ stats }: { stats?: PipelineStats | null }) {
         <div className={s.job} data-part={`job-${i}`} key={`j${i}`}>
           <div className={s.name}>{job.name}</div>
           <div className={s.stock}>{job.stock}</div>
-          <div className={s.time} data-part="time" data-static="">
+          <div className={s.time} data-part="time" data-static="" title={job.timeTitle}>
             {job.time}
           </div>
           <div className={s.phase}>{job.phase}</div>

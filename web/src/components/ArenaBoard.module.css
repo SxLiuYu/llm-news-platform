@@ -445,3 +445,62 @@
     transition: none;
   }
 }
+
+/* narrow screens: tighter margins, 40px actions, table card scrolls sideways if needed */
+@media (max-width: 900px) {
+  .head {
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 14px 12px;
+  }
+  .dateRow {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+  .h1 {
+    font-size: 24px;
+  }
+  .scroll {
+    padding: 14px 12px 28px;
+  }
+  .blockHead {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .tabs {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tab {
+    flex: none;
+    min-height: 40px;
+    padding: 8px 14px;
+    white-space: nowrap;
+  }
+  .link {
+    padding: 10px 0;
+    margin: -10px 0;
+  }
+  .form {
+    padding: 14px 12px;
+  }
+  .input {
+    height: 40px;
+    font-size: 13px;
+  }
+  .textarea {
+    font-size: 13px;
+  }
+  .primary,
+  .vote {
+    height: 40px;
+    padding: 0 16px;
+  }
+  .answerText {
+    font-size: 13px;
+  }
+  .tableCard {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}

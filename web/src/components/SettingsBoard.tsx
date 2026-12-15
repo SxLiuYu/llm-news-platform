@@ -120,7 +120,7 @@ export function SettingsBoard() {
 
   const test = (p: Provider) => {
     if (!p.key) {
-      setTests((t) => ({ ...t, [p.id]: { state: "fail", note: "请先填写 API Key" } }));
+      setTests((t) => ({ ...t, [p.id]: { state: "fail", note: "请先填写 API 密钥" } }));
       return;
     }
     setTests((t) => ({ ...t, [p.id]: { state: "busy", note: "正在连接…" } }));
@@ -154,7 +154,7 @@ export function SettingsBoard() {
       setServer(saved);
       setSync({
         state: "ok",
-        note: saved.enabled ? `服务端已切换到 ${saved.model}` : "已保存，但缺 Key 或模型名，流水线暂不会使用",
+        note: saved.enabled ? `服务端已切换到 ${saved.model}` : "已保存，但缺少密钥或模型名，流水线暂不会使用",
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : "保存失败";
@@ -213,7 +213,7 @@ export function SettingsBoard() {
   const testModal = () => {
     if (!modal) return;
     if (!modal.draft.key) {
-      setModalTest({ state: "fail", note: "请先填写 API Key" });
+      setModalTest({ state: "fail", note: "请先填写 API 密钥" });
       return;
     }
     setModalTest({ state: "busy", note: "正在连接…" });
@@ -254,7 +254,7 @@ export function SettingsBoard() {
     <div className={s.board}>
       <header className={s.head}>
         <div className={s.headLeft}>
-          <div className={s.headTitle}>Model settings</div>
+          <div className={s.headTitle}>模型设置</div>
           <div className={s.dateRow}>
             <h1 className={s.h1}>设置</h1>
             <span className={s.headNote}>模型 API 与任务链路保存在这台浏览器；默认模型可写入本地服务端供流水线使用</span>
@@ -306,7 +306,7 @@ export function SettingsBoard() {
           <div className={s.blockHead}>
             <i />
             模型服务
-            <span className={s.hint}>填好 Key 即自动启用；自定义端点见下一节</span>
+            <span className={s.hint}>填好密钥即自动启用；自定义端点见下一节</span>
           </div>
 
           <div className={s.banner}>
@@ -378,7 +378,7 @@ export function SettingsBoard() {
 
                   <div className={s.fields}>
                     <label className={s.f}>
-                      <span className={s.fLabel}>API Key</span>
+                      <span className={s.fLabel}>API 密钥</span>
                       <span className={s.keyRow}>
                         <input
                           className={s.input}
@@ -412,7 +412,7 @@ export function SettingsBoard() {
                       {!shown && p.key && <span className={s.masked}>{maskKey(p.key)}</span>}
                     </label>
                     <label className={s.f}>
-                      <span className={s.fLabel}>Base URL</span>
+                      <span className={s.fLabel}>接口地址</span>
                       <input
                         className={s.input}
                         value={p.baseUrl}
@@ -422,7 +422,7 @@ export function SettingsBoard() {
                       />
                     </label>
                     <label className={s.f}>
-                      <span className={s.fLabel}>Model</span>
+                      <span className={s.fLabel}>模型</span>
                       <input
                         className={s.input}
                         value={p.model}
@@ -490,7 +490,7 @@ export function SettingsBoard() {
                     type="button"
                     className={s.iconBtn}
                     aria-label={`复制 ${m.name} 的地址`}
-                    title="复制 Base URL"
+                    title="复制接口地址"
                     onClick={() => copy(`cm-${m.id}`, m.baseUrl)}
                   >
                     {copied === `cm-${m.id}` ? <span className={s.copied}>已复制</span> : linkIcon}
@@ -697,7 +697,7 @@ export function SettingsBoard() {
           </div>
           <div className={s.store}>
             <p className={s.storeNote}>
-              密钥只写入这台浏览器的 localStorage（明文），不会上传到任何服务器。不要在公用电脑上保存真实 Key；接入后端后建议改由服务端保管。
+              密钥只写入这台浏览器的 localStorage（明文），不会上传到任何服务器。不要在公用电脑上保存真实密钥；接入后端后建议改由服务端保管。
             </p>
             <div className={s.storeActs}>
               <button type="button" className={s.test} onClick={exportSettings}>
@@ -731,13 +731,13 @@ export function SettingsBoard() {
             </label>
 
             <label className={s.modalF}>
-              <span className={s.fLabel}>API Key</span>
+              <span className={s.fLabel}>API 密钥</span>
               <span className={s.keyRow}>
                 <input
                   className={s.input}
                   type="password"
                   value={modal.draft.key}
-                  placeholder="输入你的 API Key"
+                  placeholder="输入你的 API 密钥"
                   spellCheck={false}
                   autoComplete="off"
                   onChange={(e) => setModal({ ...modal, draft: { ...modal.draft, key: e.target.value } })}
@@ -781,7 +781,7 @@ export function SettingsBoard() {
             </label>
 
             <label className={s.modalF}>
-              <span className={s.fLabel}>Base URL</span>
+              <span className={s.fLabel}>接口地址</span>
               <input
                 className={s.input}
                 value={modal.draft.baseUrl}
@@ -792,7 +792,7 @@ export function SettingsBoard() {
             </label>
 
             <footer className={s.modalFoot}>
-              <span className={s.modalNote}>模型会写入本机 discovery-one-model-settings</span>
+              <span className={s.modalNote}>模型会保存到这台浏览器的本地设置</span>
               <span className={s.modalActs}>
                 <button type="button" className={s.test} onClick={() => setModal(null)}>
                   取消

@@ -69,6 +69,20 @@ function useProducts() {
 const countText = (value?: number) =>
   value == null ? "" : value >= 1000 ? `${(value / 1000).toFixed(1)}k` : String(value);
 
+const dateText = (iso?: string) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+const timeText = (iso?: string) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(11, 16);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
+
 function GroupColumn({
   group,
   items,
@@ -89,7 +103,7 @@ function GroupColumn({
             <h2>{group.label}</h2>
             <p>
               {group.source} · {items.length} 个 · {group.note}
-              {updatedAt ? ` · 更新于 ${updatedAt.slice(11, 16)}` : ""}
+              {updatedAt ? ` · 更新于 ${timeText(updatedAt)}` : ""}
             </p>
           </div>
         </div>
@@ -135,7 +149,7 @@ function GroupColumn({
 export function SoftwareProductsBoard() {
   const { data, loading, error } = useProducts();
   const products = data?.products ?? [];
-  const updated = data?.generatedAt ? data.generatedAt.slice(0, 10) : "";
+  const updated = dateText(data?.generatedAt);
   return (
     <div className={`production-board ${s.shell}`}>
       <motion.div

@@ -17,7 +17,7 @@ const fmtMs = (ms: number) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Ma
 const winRate = (v: number) => `${(v <= 1 ? v * 100 : v).toFixed(1)}%`;
 const verdict = (w: Winner) => (w === "tie" ? "平局" : w === "x" ? "X 更好" : "Y 更好");
 
-/** 对战试用: blind model battles, single-model trials and the win-rate table */
+/** 训练场: blind model battles, single-model trials and the win-rate table */
 export function ArenaBoard() {
   const [tab, setTab] = useState<"battle" | "chat" | "leaderboard">("battle");
   const [info, setInfo] = useState<ModelInfo | null>(null);
@@ -145,9 +145,9 @@ export function ArenaBoard() {
     <div className={s.board}>
       <header className={s.head}>
         <div className={s.headLeft}>
-          <div className={s.headTitle}>Arena</div>
+          <div className={s.headTitle}>训练场</div>
           <div className={s.dateRow}>
-            <h1 className={s.h1}>对战试用</h1>
+            <h1 className={s.h1}>训练场</h1>
             <span className={s.headNote}>同一道题，两个模型盲测对比；投票后揭晓身份并计入胜率</span>
           </div>
         </div>
@@ -164,7 +164,7 @@ export function ArenaBoard() {
         {info && !info.enabled && (
           <div className={s.gate}>
             <p className={s.gateText}>
-              后端还没有启用对战端点（当前地址：{info.base_url || "未配置"}）。先到「设置」里配置模型与服务端点，再回来开一局。
+              后端还没有启用对战端点（当前地址：{info.base_url || "未配置"}）。先到「设置」里配置模型服务并保存到服务端，再回来开一局。
             </p>
             <button type="button" className={s.primary} onClick={goSettings}>
               去设置配置模型端点

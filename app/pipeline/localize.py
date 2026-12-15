@@ -10,13 +10,16 @@ stored text as it was.
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any
 
-from .. import gtranslate, translation_cache
+from .. import glossary, gtranslate, translation_cache
 from ..db import Database
 from ..reader.platforms import clean_summary
 from ..reader.translate import needs_zh
 from ..util import load_json, now_ms
+
+log = logging.getLogger("localize")
 
 MAX_SUMMARY_CHARS = 1200
 
@@ -58,6 +61,7 @@ def localize_pending(
         translated = gtranslate.translate_texts(
             [text for _, text in title_jobs],
             preserve_terms=True,
+            scope="title",
         )
         for (signal_id, _), zh in zip(title_jobs, translated, strict=False):
             if not zh:
@@ -68,7 +72,11 @@ def localize_pending(
 
     filled_summaries = 0
     if summary_jobs:
-        translated = gtranslate.translate_texts([text for _, text in summary_jobs])
+        translated = gtranslate.translate_texts(
+            [text for _, text in summary_jobs],
+            preserve_terms=True,
+            scope="summary",
+        )
         for (signal_id, _), zh in zip(summary_jobs, translated, strict=False):
             if not zh:
                 continue
@@ -131,3 +139,94 @@ def warm_translation_cache(db: Database, settings: Any, *, limit: int = 800) -> 
         1 for text, zh in zip(titles, translated, strict=False) if zh and zh != text
     )
     return {"titles": len(titles), "translated": translated_ok}
+
+
+def post_process_stored_translations(db: Database, settings: Any = None) -> dict[str, Any]:
+    """One-off, idempotent glossary correction for stored ``analysis`` Chinese.
+
+    Reads ``title_zh`` / ``summary_zh`` from the signals table and applies the
+    same post rules as the translation paths (using the English title/summary
+    as the ``when_source`` guard). Only rows whose value actually changes are
+    written; a broken row is logged and left untouched.
+    """
+    stats: dict[str, Any] = {
+        "scanned": 0,
+        "changed": 0,
+        "titles_changed": 0,
+        "summaries_changed": 0,
+        "errors": 0,
+    }
+    examples: list[dict[str, Any]] = []
+    rows = db.query(
+        "SELECT signal_id, title, summary, analysis FROM signals "
+        "WHERE analysis IS NOT NULL AND (analysis LIKE '%title_zh%' OR analysis LIKE '%summary_zh%')"
+    )
+    for row in rows:
+        analysis = load_json(row.get("analysis"), {})
+        if not isinstance(analysis, dict):
+            continue
+        title_zh = analysis.get("title_zh")
+        summary_zh = analysis.get("summary_zh")
+        if not isinstance(title_zh, str) and not isinstance(summary_zh, str):
+            continue
+        stats["scanned"] += 1
+        try:
+            updated = dict(analysis)
+            fields: list[str] = []
+            before: dict[str, str] = {}
+            after: dict[str, str] = {}
+            source_title = str(row.get("title") or "").strip()
+            if isinstance(title_zh, str) and title_zh.strip():
+                fixed = glossary.post_process(source_title, title_zh, scope="title")
+                if fixed != title_zh:
+                    updated["title_zh"] = fixed
+                    fields.append("title_zh")
+                    before["title_zh"] = title_zh
+                    after["title_zh"] = fixed
+                    stats["titles_changed"] += 1
+            source_summary = clean_summary(row.get("summary") or "")
+            if isinstance(summary_zh, str) and summary_zh.strip():
+                fixed = glossary.post_process(source_summary, summary_zh, scope="summary")
+                if fixed != summary_zh:
+                    updated["summary_zh"] = fixed
+                    fields.append("summary_zh")
+                    before["summary_zh"] = summary_zh
+                    after["summary_zh"] = fixed
+                    stats["summaries_changed"] += 1
+            if fields:
+                db.update(
+                    "signals",
+                    {"signal_id": row["signal_id"]},
+                    {"analysis": json.dumps(updated, ensure_ascii=False, separators=(",", ":"))},
+                )
+                stats["changed"] += 1
+                if len(examples) < 10:
+                    examples.append(
+                        {
+                            "signal_id": row["signal_id"],
+                            "fields": fields,
+                            "before": {key: value[:160] for key, value in before.items()},
+                            "after": {key: value[:160] for key, value in after.items()},
+                        }
+                    )
+        except Exception:  # noqa: BLE001 - one bad row must not abort the migration
+            stats["errors"] += 1
+            log.warning("post-process failed for signal %s", row.get("signal_id"), exc_info=True)
+    if examples:
+        stats["examples"] = examples
+    return stats
+
+
+def _main() -> int:
+    from ..config import get_settings
+    from ..db import init_database
+
+    settings = get_settings()
+    db = init_database(settings)
+    stats = post_process_stored_translations(db, settings)
+    print(json.dumps(stats, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_main())

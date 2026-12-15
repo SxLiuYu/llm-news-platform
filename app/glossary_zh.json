@@ -1,0 +1,1478 @@
+{
+  "version": "2026-12-15",
+  "name": "AI 中文术语表草稿（大模型资讯平台）",
+  "description": "来自线上英文内容与 translate-cache.json 实数据的术语表草稿。用于翻译前占位保护/强制译法与翻译后校正；不是最终权威标准，落地前需人工复核。",
+  "rules": [
+    {
+      "id": "keep-model-regex",
+      "category": "keep",
+      "term": "常见模型/系列名",
+      "match": {
+        "type": "regex",
+        "pattern": "\\b(?:GPT(?:[\\u2011\\-\\s]?\\d+[A-Za-z]*(?:\\.\\d+)*)?(?:(?:[\\u2011\\-]|\\s)(?:[A-Z][A-Za-z0-9.]*|\\d+[A-Za-z]*(?:\\.\\d+)*))*|Claude(?:(?:\\s+(?:Opus|Sonnet|Haiku|Code))|(?:[\\u2011\\-\\s]?\\d+[A-Za-z]*(?:\\.\\d+)*)|(?:[\\u2011\\-][A-Za-z0-9][\\w.]*))*|Gemini(?:(?:\\s+[A-Z][\\w.]*)|(?:[\\u2011\\-\\s]?\\d+[A-Za-z]*(?:\\.\\d+)*)|(?:[\\u2011\\-][A-Za-z0-9][\\w.]*))*|Qwen(?:\\d+(?:\\.\\d+)*[A-Za-z]*)?(?:[\\u2011\\-][A-Za-z0-9][\\w.]*)*(?:\\s+\\d+(?:\\.\\d+)*[A-Za-z]*)?(?:\\s+[A-Z][\\w.]*)?|(?:Llama|Mistral|DeepSeek|Grok|Kimi|GLM|MiniMax|Skywork)(?:[\\u2011\\-\\s]?\\d+[A-Za-z]*(?:\\.\\d+)*)?(?:[\\u2011\\-][A-Za-z0-9][\\w.]*)*(?:\\s+(?:[A-Z][\\w.]*|\\d+[A-Za-z]*(?:\\.\\d+)*))*|Seedream(?:\\s*\\d+(?:\\.\\d+)*)?|Seedance(?:\\s*\\d+(?:\\.\\d+)*)?|MedGemma(?:\\s*\\d+)?|Gemma(?:\\s*\\d+)?|PaddleOCR(?:[\\u2011\\-][A-Za-z0-9.]+)*|SmolDocling|Vidu(?:\\s+\\w+)?|Kronos|Lumine(?:\\s*\\d+)?|OpenDevin|TokenEconomizer|TradingAgents|MindAgent|AutoClaw|PixVerse(?:\\s+\\w+)?|ERNIE(?:[\\u2011\\-\\s]?[\\w.]+)*|Hunyuan(?:[\\u2011\\-\\s]?[\\w.]+)*|CogView(?:[\\u2011\\-\\s]?[\\w.]+)*|Kling(?:\\s+\\w+)?|Hailuo(?:\\s+\\w+)?|Nano Banana(?:\\s*\\d+)?|SkyAudio)\\b",
+        "case_sensitive": true,
+        "whole_word": true
+      },
+      "action": "keep",
+      "zh": "",
+      "priority": 110,
+      "note": "模型/产品系列名整体保留，含 Unicode 连字符（GPT‑6.3）、连字符后缀（Qwen-SVG、GPT-6.3-Astra）和版本号后缀。"
+    },
+    {
+      "id": "keep-versioned-names",
+      "category": "keep",
+      "term": "带版本号/连字符的模型或产品标识",
+      "match": {
+        "type": "regex",
+        "pattern": "\\b(?=[A-Za-z0-9._-]*\\d)[A-Za-z][A-Za-z0-9]*(?:[._-][A-Za-z0-9]+)+\\b",
+        "case_sensitive": true,
+        "whole_word": true
+      },
+      "action": "keep",
+      "zh": "",
+      "priority": 100,
+      "note": "兜底保护新模型/仓库标识（如 ZAYA1.5-8B-Diffusion）；要求以字母开头、含数字和分隔符，避免保护普通英文词。"
+    },
+    {
+      "id": "keep-companies-foreign",
+      "category": "keep",
+      "term": "海外公司/机构名",
+      "match": {
+        "type": "regex",
+        "pattern": "\\b(?:OpenAI|Anthropic|Google DeepMind|DeepMind|Google|Microsoft|Meta AI|Meta|NVIDIA|Apple|Amazon|AWS|Tesla|Hugging Face|Mistral AI|xAI|Perplexity|Cohere|Stability AI|Runway|Midjourney|Adobe|Salesforce|IBM|Intel|AMD|Qualcomm|Samsung|Cloudflare|Databricks|Scale AI|Unitree|DJI)\\b",
+        "case_sensitive": true,
+        "whole_word": true
+      },
+      "action": "keep",
+      "zh": "",
+      "priority": 105,
+      "note": "海外公司名保留英文，避免被译成不统一中文（如 谷歌/Google 混用）。如站点决定统一中文名，应整体切换并在本表登记，不要逐条混用。"
+    },
+    {
+      "id": "keep-abbreviations",
+      "category": "keep",
+      "term": "通用技术缩写",
+      "match": {
+        "type": "regex",
+        "pattern": "\\b(?:AI|LLMs?|SLMs?|VLMs?|MLLMs?|RAG|MoE|LoRA|QLoRA|PEFT|RLHF|DPO|GRPO|SFT|API|SDK|CLI|GUI|GPU|CPU|TPU|NPU|SSD|MCP|JSON|CI/CD|OCR|ASR|TTS|STT|BIM|FPS|EXE|CRM|LAN)\\b",
+        "case_sensitive": true,
+        "whole_word": true
+      },
+      "action": "keep",
+      "zh": "",
+      "priority": 100,
+      "note": "AI 作为通名保留英文（中文媒体常见 AI 智能体、AI 视频）。LLMs 可保留；若追求微软风格，中文里可去复数 s。"
+    },
+    {
+      "id": "keep-benchmarks",
+      "category": "keep",
+      "term": "基准测试/数据集名",
+      "match": {
+        "type": "regex",
+        "pattern": "\\b(?:SWE-bench|LiveBench|Terminal-Bench|Humanity's Last Exam|MMLU|GPQA|HLE|HumanoidDojo|RSI-Compass|FathomNetCLEF)\\b(?:\\s*[\\d.]+)?",
+        "case_sensitive": true,
+        "whole_word": true
+      },
+      "action": "keep",
+      "zh": "",
+      "priority": 100,
+      "note": "带版本号的基准/数据集名称保留原文。"
+    },
+    {
+      "id": "keep-product-names",
+      "category": "keep",
+      "term": "常见产品/平台名",
+      "match": {
+        "type": "regex",
+        "pattern": "\\b(?:Show HN|Claude Code|ChatGPT|Copilot|Codex|GPT Crawler|Product Hunt|GitHub|Hugging Face Spaces|Telegram|iPhone|Mac|Windows|Autodesk Revit|TensorRT|DirectML|RIFE|GGUF|CoreGold|TanStack AI|Decisions API|Agent Team|Agentic Video Studio|Apache-2\\.0|Freehand)\\b",
+        "case_sensitive": true,
+        "whole_word": true
+      },
+      "action": "keep",
+      "zh": "",
+      "priority": 108,
+      "note": "产品名整体保护，避免 Claude Code 被拆成“Claude 代码代理”、Show HN 被译成“显示 HN”、GPT Crawler 被译成“GPT 爬虫”。"
+    },
+    {
+      "id": "keep-seed-brand",
+      "category": "contextual",
+      "term": "Seed 品牌/模型系列",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bSeed[\\s-]+(?:Audio-Visual|ream|ance|Live|Thinking|OSS)\\b|\\bSeed\\s+\\d+(?:\\.\\d+)?\\b",
+        "case_sensitive": true,
+        "whole_word": true
+      },
+      "action": "keep",
+      "zh": "",
+      "priority": 109,
+      "when_source": "\\bSeed\\b",
+      "note": "字节 Seed 团队的模型/产品系列名保留 Seed，不要译成“种子”。与 seed=随机种子/种子数据 区分。"
+    },
+    {
+      "id": "translate-org-cn",
+      "category": "translate",
+      "term": "中国公司/高校官方中文名",
+      "match": {
+        "type": "regex",
+        "pattern": "\\b(?:ByteDance|Alibaba|Baidu|Tencent|Huawei|Xiaomi|Xiaohongshu|Doubao|Zhipu AI|Moonshot AI|Tsinghua University|Peking University)\\b",
+        "case_sensitive": true,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "",
+      "priority": 102,
+      "map": {
+        "ByteDance": "字节跳动",
+        "Alibaba": "阿里巴巴",
+        "Baidu": "百度",
+        "Tencent": "腾讯",
+        "Huawei": "华为",
+        "Xiaomi": "小米",
+        "Xiaohongshu": "小红书",
+        "Doubao": "豆包",
+        "Zhipu AI": "智谱 AI",
+        "Moonshot AI": "月之暗面",
+        "Tsinghua University": "清华大学",
+        "Peking University": "北京大学"
+      },
+      "note": "实现时对同一模式内各 term 分别映射；Doubao 必须译为“豆包”，Google 机翻曾给出“豆宝”。"
+    },
+    {
+      "id": "translate-ai-agents",
+      "category": "translate",
+      "term": "AI agent(s)",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bAI\\s+agents?\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "AI 智能体",
+      "priority": 101,
+      "note": "避免“人工智能代理”“AI 代理”。"
+    },
+    {
+      "id": "translate-agent",
+      "category": "translate",
+      "term": "agent(s)",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bagents?\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "智能体",
+      "priority": 90,
+      "note": "AI 语境统一“智能体”。产品名（TradingAgents、MindAgent、Agent Team 等）由更高优先级 keep 规则保护。"
+    },
+    {
+      "id": "translate-agentic",
+      "category": "translate",
+      "term": "agentic",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bagentic\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "智能体式",
+      "priority": 92,
+      "note": "agentic retrieval → 智能体式检索；agentic AI → 智能体式 AI（或“智能体 AI”）。"
+    },
+    {
+      "id": "translate-multi-agent",
+      "category": "translate",
+      "term": "multi-agent",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bmulti[\\s-]?agents?\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "多智能体",
+      "priority": 93
+    },
+    {
+      "id": "translate-agent-harness",
+      "category": "translate",
+      "term": "agent harness(es)",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bagent\\s+harness(?:es)?\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "智能体框架",
+      "priority": 95,
+      "note": "可接受“智能体执行控制层 / Agent Harness”，禁止“安全带”。与 test harness（测试框架）区分。"
+    },
+    {
+      "id": "translate-harness-context",
+      "category": "contextual",
+      "term": "harness（AI 语境）",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bharness(?:es|ing)?\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "框架",
+      "priority": 80,
+      "when_source": "\\b(?:agent|AI|LLM|coding|eval(?:uation)?)\\s+harness(?:es|ing)?\\b",
+      "note": "仅当上下文是 AI/agent/评测时译为框架；test harness→测试框架；安全带只用于非 AI 的 safety harness。"
+    },
+    {
+      "id": "translate-multimodal",
+      "category": "translate",
+      "term": "multimodal",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bmulti-?modal\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "多模态",
+      "priority": 92,
+      "note": "禁止“多模式”。"
+    },
+    {
+      "id": "translate-fully-multimodal",
+      "category": "translate",
+      "term": "fully multimodal / omni-modal",
+      "match": {
+        "type": "regex",
+        "pattern": "\\b(?:fully\\s+multimodal|omni-?modal)\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "全模态",
+      "priority": 94,
+      "note": "避免“全多模态”生硬表达。"
+    },
+    {
+      "id": "translate-post-training",
+      "category": "translate",
+      "term": "post-training",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bpost[\\s-]?training\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "后训练",
+      "priority": 94,
+      "note": "避免“培训后”“训练后”。"
+    },
+    {
+      "id": "translate-pre-training",
+      "category": "translate",
+      "term": "pre-training",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bpre[\\s-]?training\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "预训练",
+      "priority": 94
+    },
+    {
+      "id": "translate-fine-tuning",
+      "category": "translate",
+      "term": "fine-tuning",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bfine[\\s-]?tuning\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "微调",
+      "priority": 94
+    },
+    {
+      "id": "translate-inference",
+      "category": "translate",
+      "term": "inference",
+      "match": {
+        "type": "regex",
+        "pattern": "\\binference\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "推理",
+      "priority": 93,
+      "note": "reasoning 也译“推理”；inference time→推理时。"
+    },
+    {
+      "id": "translate-reasoning",
+      "category": "translate",
+      "term": "reasoning",
+      "match": {
+        "type": "regex",
+        "pattern": "\\breasoning\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "推理",
+      "priority": 92,
+      "note": "reasoning model→推理模型；reasoning trace→推理轨迹；与 inference 同译“推理”时以中文语境区分。"
+    },
+    {
+      "id": "translate-llm-serving",
+      "category": "translate",
+      "term": "LLM serving",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bLLM\\s+serving\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "LLM 推理服务",
+      "priority": 101,
+      "note": "“LLM 服务化/推理服务”均可，避免生硬“大规模服务”歧义。"
+    },
+    {
+      "id": "translate-benchmark",
+      "category": "translate",
+      "term": "benchmark(ing/s)",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bbenchmark(?:s|ing)?\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "基准测试",
+      "priority": 91,
+      "note": "动词 benchmark→评测/基准测试；名词 benchmarks→基准测试。"
+    },
+    {
+      "id": "translate-foundation-model",
+      "category": "translate",
+      "term": "foundation model(s)",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bfoundation\\s+models?\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "基础模型",
+      "priority": 93
+    },
+    {
+      "id": "translate-llm-foundations",
+      "category": "translate",
+      "term": "LLM foundations",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bLLM\\s+foundations?\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "LLM 基础模型",
+      "priority": 101
+    },
+    {
+      "id": "translate-context-window",
+      "category": "translate",
+      "term": "context window",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bcontext\\s+windows?\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "上下文窗口",
+      "priority": 94
+    },
+    {
+      "id": "translate-long-context",
+      "category": "translate",
+      "term": "long-context",
+      "match": {
+        "type": "regex",
+        "pattern": "\\blong[\\s-]context\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "长上下文",
+      "priority": 92
+    },
+    {
+      "id": "translate-prompt-injection",
+      "category": "translate",
+      "term": "prompt injection",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bprompt\\s+injection\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "提示词注入",
+      "priority": 95,
+      "note": "也可用“提示注入”，全站二选一。"
+    },
+    {
+      "id": "translate-system-prompt",
+      "category": "translate",
+      "term": "system prompt",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bsystem\\s+prompts?\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "系统提示词",
+      "priority": 94
+    },
+    {
+      "id": "translate-prompt-engineering",
+      "category": "translate",
+      "term": "prompt engineering",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bprompt\\s+engineering\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "提示工程",
+      "priority": 94
+    },
+    {
+      "id": "translate-prompt",
+      "category": "translate",
+      "term": "prompt(s)",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bprompts?\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "提示词",
+      "priority": 90
+    },
+    {
+      "id": "translate-token",
+      "category": "translate",
+      "term": "token(s)（LLM 语境）",
+      "match": {
+        "type": "regex",
+        "pattern": "\\btokens?\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "Token",
+      "priority": 90,
+      "note": "中文媒体常用 Token；标准译名“词元”也可，全站统一。禁止“令牌/代币”（鉴权语境除外，见 contextual token-auth）。"
+    },
+    {
+      "id": "translate-token-auth",
+      "category": "contextual",
+      "term": "token（鉴权语境）",
+      "match": {
+        "type": "regex",
+        "pattern": "\\btokens?\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "令牌",
+      "priority": 92,
+      "when_source": "\\b(?:access|auth|authentication|api|refresh|bearer|session|security)\\s+tokens?\\b",
+      "note": "鉴权/API token 才译“令牌”；LLM token 保留 Token/词元。"
+    },
+    {
+      "id": "translate-embedding",
+      "category": "translate",
+      "term": "embedding(s)",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bembeddings?\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "嵌入",
+      "priority": 92,
+      "note": "禁止“嵌入式”（那是 embedded）。"
+    },
+    {
+      "id": "translate-embedding-router",
+      "category": "translate",
+      "term": "embedding router",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bembedding\\s+routers?\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "嵌入路由",
+      "priority": 95,
+      "note": "AI/模型内部路由不是网络“路由器”。"
+    },
+    {
+      "id": "translate-router-ai",
+      "category": "contextual",
+      "term": "router（AI 语境）",
+      "match": {
+        "type": "regex",
+        "pattern": "\\brouters?\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "路由",
+      "priority": 82,
+      "when_source": "\\b(?:MoE|expert|embedding|token|model|LLM|agent)\\s+routers?\\b",
+      "note": "网络硬件路由器保留“路由器”。"
+    },
+    {
+      "id": "translate-diffusion",
+      "category": "translate",
+      "term": "diffusion",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bdiffusion\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "扩散",
+      "priority": 90,
+      "note": "diffusion LLM→扩散 LLM；latent diffusion→潜在扩散。"
+    },
+    {
+      "id": "translate-guardrails",
+      "category": "translate",
+      "term": "guardrails",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bguardrails?\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "护栏",
+      "priority": 92,
+      "note": "也可“防护栏/防护机制”，全站统一为“护栏”。"
+    },
+    {
+      "id": "translate-alignment",
+      "category": "translate",
+      "term": "alignment",
+      "match": {
+        "type": "regex",
+        "pattern": "\\balignment\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "对齐",
+      "priority": 92
+    },
+    {
+      "id": "translate-distillation",
+      "category": "translate",
+      "term": "distillation",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bdistillation\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "蒸馏",
+      "priority": 93,
+      "note": "distilling 作动词时中文语序易错，用 post 规则（蒸馏后校正）处理。"
+    },
+    {
+      "id": "translate-quantization",
+      "category": "translate",
+      "term": "quantization",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bquantization\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "量化",
+      "priority": 92
+    },
+    {
+      "id": "translate-active-parameters",
+      "category": "translate",
+      "term": "active parameters",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bactive\\s+parameters?\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "激活参数",
+      "priority": 94,
+      "note": "避免“活动参数”。"
+    },
+    {
+      "id": "translate-self-speculative",
+      "category": "translate",
+      "term": "self-speculative",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bself[\\s-]speculative\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "自投机",
+      "priority": 94,
+      "note": "speculative decoding 的标准译法是“投机解码”。"
+    },
+    {
+      "id": "translate-speculative-decoding",
+      "category": "translate",
+      "term": "speculative decoding",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bspeculative\\s+decoding\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "投机解码",
+      "priority": 95
+    },
+    {
+      "id": "translate-decoding",
+      "category": "translate",
+      "term": "decoding",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bdecoding\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "解码",
+      "priority": 88
+    },
+    {
+      "id": "translate-full-duplex",
+      "category": "translate",
+      "term": "full-duplex",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bfull[\\s-]duplex\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "全双工",
+      "priority": 93
+    },
+    {
+      "id": "translate-zero-shot",
+      "category": "translate",
+      "term": "zero-shot",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bzero[\\s-]shot\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "零样本",
+      "priority": 94,
+      "note": "禁止“零镜头”。"
+    },
+    {
+      "id": "translate-few-shot",
+      "category": "translate",
+      "term": "few-shot",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bfew[\\s-]shot\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "少样本",
+      "priority": 94
+    },
+    {
+      "id": "translate-self-supervised",
+      "category": "translate",
+      "term": "self-supervised",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bself[\\s-]supervised\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "自监督",
+      "priority": 94,
+      "note": "比“自我监督”更通用。"
+    },
+    {
+      "id": "translate-pretext-task",
+      "category": "translate",
+      "term": "pretext task(s)",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bpretext\\s+tasks?\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "代理任务",
+      "priority": 94,
+      "note": "自监督学习术语，禁止“借口任务”。"
+    },
+    {
+      "id": "translate-poisoning",
+      "category": "contextual",
+      "term": "poisoning（AI 安全语境）",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bpoisoning\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "投毒",
+      "priority": 88,
+      "when_source": "\\b(?:preference|data|model|training|memory|prompt|poisoning\\s+preference)\\b",
+      "note": "数据投毒/偏好学习投毒；避免“毒害”。"
+    },
+    {
+      "id": "translate-disentanglement",
+      "category": "contextual",
+      "term": "disentanglement（表示学习语境）",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bdisentanglement\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "解耦",
+      "priority": 86,
+      "when_source": "\\b(?:representation|learning|feature|latent|task|geometry)\\b",
+      "note": "表示学习术语“解耦”，避免“摆脱”。"
+    },
+    {
+      "id": "translate-in-distribution",
+      "category": "translate",
+      "term": "in-distribution / out-of-distribution",
+      "match": {
+        "type": "regex",
+        "pattern": "\\b(?:in[\\s-]distribution|out[\\s-]of[\\s-]distribution)\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "分布内/分布外",
+      "priority": 94,
+      "map": {
+        "in-distribution": "分布内",
+        "in distribution": "分布内",
+        "out-of-distribution": "分布外",
+        "out of distribution": "分布外"
+      }
+    },
+    {
+      "id": "translate-private-learning",
+      "category": "translate",
+      "term": "private learning（差分隐私语境）",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bprivate\\s+learning\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "隐私学习",
+      "priority": 94,
+      "note": "private cloud/deployment 仍是“私有”。"
+    },
+    {
+      "id": "translate-test-time-augmentation",
+      "category": "translate",
+      "term": "test-time augmentation",
+      "match": {
+        "type": "regex",
+        "pattern": "\\btest[\\s-]time\\s+augmentation\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "测试时增强",
+      "priority": 94
+    },
+    {
+      "id": "translate-embodied",
+      "category": "translate",
+      "term": "embodied (agent)",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bembodied(?:\\s+agents?)?\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "具身",
+      "priority": 92,
+      "note": "embodied agent → 具身智能体；单独的 embodied → 具身；避免“体现代理”。",
+      "map": {
+        "embodied agent": "具身智能体",
+        "embodied agents": "具身智能体",
+        "embodied": "具身"
+      }
+    },
+    {
+      "id": "translate-loco-manipulation",
+      "category": "translate",
+      "term": "loco-manipulation",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bloco[\\s-]manipulation\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "移动操作",
+      "priority": 94,
+      "note": "whole-body loco-manipulation → 全身移动操作。"
+    },
+    {
+      "id": "translate-world-model",
+      "category": "translate",
+      "term": "world model",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bworld\\s+models?\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "世界模型",
+      "priority": 92
+    },
+    {
+      "id": "translate-speech-to-text",
+      "category": "translate",
+      "term": "speech-to-text",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bspeech[\\s-]to[\\s-]text\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "语音转文本",
+      "priority": 94
+    },
+    {
+      "id": "translate-text-to-speech",
+      "category": "translate",
+      "term": "text-to-speech",
+      "match": {
+        "type": "regex",
+        "pattern": "\\btext[\\s-]to[\\s-]speech\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "文本转语音",
+      "priority": 94
+    },
+    {
+      "id": "translate-uncensored",
+      "category": "translate",
+      "term": "uncensored",
+      "match": {
+        "type": "regex",
+        "pattern": "\\buncensored\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "无审查",
+      "priority": 91
+    },
+    {
+      "id": "translate-artifacts",
+      "category": "contextual",
+      "term": "artifacts（AI 生成内容语境）",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bartifacts?\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "产物",
+      "priority": 85,
+      "when_source": "\\b(?:AI|agent|generate|make|create|Claude|GPT)\\b",
+      "note": "AI 生成的 artifacts 译“产物/输出物”，避免“工件”。"
+    },
+    {
+      "id": "translate-introducing",
+      "category": "translate",
+      "term": "Introducing（标题套话）",
+      "match": {
+        "type": "literal",
+        "pattern": "Introducing",
+        "case_sensitive": true,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "正式发布",
+      "priority": 88,
+      "scope": [
+        "title"
+      ],
+      "note": "标题开头/冒号后的 Introducing 译“正式发布/发布”，禁止“简介”。正文中的 introducing 仍可译“介绍”。"
+    },
+    {
+      "id": "translate-one-take",
+      "category": "translate",
+      "term": "one-take（标题）",
+      "match": {
+        "type": "regex",
+        "pattern": "\\bone[\\s-]take\\b",
+        "case_sensitive": false,
+        "whole_word": true
+      },
+      "action": "pin",
+      "zh": "一镜到底",
+      "priority": 90,
+      "scope": [
+        "title"
+      ]
+    },
+    {
+      "id": "post-agent-proxy",
+      "category": "contextual",
+      "term": "人工智能代理 / AI 代理",
+      "match": {
+        "type": "regex",
+        "pattern": "(?:人工智能|AI)\\s*代理(?:人)?",
+        "case_sensitive": false,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": " AI 智能体",
+      "priority": 70,
+      "when_source": "\\bagent(?:s|ic)?\\b"
+    },
+    {
+      "id": "post-agent-ren",
+      "category": "contextual",
+      "term": "代理人 / 特工",
+      "match": {
+        "type": "regex",
+        "pattern": "代理人|特工",
+        "case_sensitive": false,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": "智能体",
+      "priority": 68,
+      "when_source": "\\bagent(?:s|ic)?\\b",
+      "note": "仅原文含 agent 时纠正，避免误伤非 AI 的“代理人”。"
+    },
+    {
+      "id": "post-agent-harness",
+      "category": "contextual",
+      "term": "特工安全带 / 安全带（agent harness 语境）",
+      "match": {
+        "type": "regex",
+        "pattern": "(?:特工)?安全带",
+        "case_sensitive": false,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": "智能体框架",
+      "priority": 69,
+      "when_source": "\\bharness(?:es|ing)?\\b"
+    },
+    {
+      "id": "post-multimodal",
+      "category": "contextual",
+      "term": "多模式",
+      "match": {
+        "type": "literal",
+        "pattern": "多模式",
+        "case_sensitive": true,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": "多模态",
+      "priority": 66,
+      "when_source": "\\bmulti-?modal\\b"
+    },
+    {
+      "id": "post-post-training",
+      "category": "contextual",
+      "term": "培训后 / 训练后",
+      "match": {
+        "type": "regex",
+        "pattern": "培训后|训练后",
+        "case_sensitive": true,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": "后训练",
+      "priority": 66,
+      "when_source": "\\bpost[\\s-]?training\\b"
+    },
+    {
+      "id": "post-active-parameters",
+      "category": "contextual",
+      "term": "活动参数",
+      "match": {
+        "type": "literal",
+        "pattern": "活动参数",
+        "case_sensitive": true,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": "激活参数",
+      "priority": 66,
+      "when_source": "\\bactive\\s+parameters?\\b"
+    },
+    {
+      "id": "post-zero-shot",
+      "category": "contextual",
+      "term": "零镜头",
+      "match": {
+        "type": "literal",
+        "pattern": "零镜头",
+        "case_sensitive": true,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": "零样本",
+      "priority": 66,
+      "when_source": "\\bzero[\\s-]shot\\b"
+    },
+    {
+      "id": "post-pretext",
+      "category": "contextual",
+      "term": "借口任务",
+      "match": {
+        "type": "literal",
+        "pattern": "借口任务",
+        "case_sensitive": true,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": "代理任务",
+      "priority": 66,
+      "when_source": "\\bpretext\\s+tasks?\\b"
+    },
+    {
+      "id": "post-token-space",
+      "category": "contextual",
+      "term": "令牌空间",
+      "match": {
+        "type": "literal",
+        "pattern": "令牌空间",
+        "case_sensitive": true,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": " Token 空间",
+      "priority": 66,
+      "when_source": "\\btoken\\s+space\\b"
+    },
+    {
+      "id": "post-embedding-router",
+      "category": "contextual",
+      "term": "嵌入式路由器",
+      "match": {
+        "type": "literal",
+        "pattern": "嵌入式路由器",
+        "case_sensitive": true,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": "嵌入路由",
+      "priority": 70,
+      "when_source": "\\bembedding\\s+routers?\\b"
+    },
+    {
+      "id": "post-show-hn",
+      "category": "contextual",
+      "term": "显示 HN",
+      "match": {
+        "type": "literal",
+        "pattern": "显示 HN",
+        "case_sensitive": true,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": " Show HN",
+      "priority": 70,
+      "when_source": "\\bShow HN\\b"
+    },
+    {
+      "id": "post-doubao",
+      "category": "contextual",
+      "term": "豆宝",
+      "match": {
+        "type": "literal",
+        "pattern": "豆宝",
+        "case_sensitive": true,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": "豆包",
+      "priority": 70,
+      "when_source": "\\bDoubao\\b"
+    },
+    {
+      "id": "post-seed-brand",
+      "category": "contextual",
+      "term": "种子（Seed 品牌语境）",
+      "match": {
+        "type": "regex",
+        "pattern": "种子\\s*(?=视听|音频|视频|实时|思考|播客)",
+        "case_sensitive": true,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": " Seed ",
+      "priority": 70,
+      "when_source": "\\bSeed\\s+(?:Audio-Visual|ream|ance|Live|Thinking)\\b"
+    },
+    {
+      "id": "post-introducing",
+      "category": "contextual",
+      "term": "简介（Introducing 标题语境）",
+      "match": {
+        "type": "literal",
+        "pattern": "简介",
+        "case_sensitive": true,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": "正式发布",
+      "priority": 64,
+      "when_source": "\\bIntroducing\\b",
+      "scope": [
+        "title"
+      ]
+    },
+    {
+      "id": "post-freehand",
+      "category": "contextual",
+      "term": "写意（Freehand 产品/论文名）",
+      "match": {
+        "type": "literal",
+        "pattern": "写意",
+        "case_sensitive": true,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": " Freehand",
+      "priority": 70,
+      "when_source": "^Freehand\\b"
+    },
+    {
+      "id": "post-gpt-crawler",
+      "category": "contextual",
+      "term": "GPT 爬虫",
+      "match": {
+        "type": "regex",
+        "pattern": "GPT\\s*爬虫",
+        "case_sensitive": false,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": " GPT Crawler ",
+      "priority": 68,
+      "when_source": "\\bGPT Crawler\\b"
+    },
+    {
+      "id": "post-distilling",
+      "category": "contextual",
+      "term": "提炼（蒸馏语境）",
+      "match": {
+        "type": "literal",
+        "pattern": "提炼",
+        "case_sensitive": true,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": "蒸馏",
+      "priority": 62,
+      "when_source": "\\bdistill(?:ing|ed|ation)\\b"
+    },
+    {
+      "id": "post-no-upload-master",
+      "category": "contextual",
+      "term": "无需上传至母带",
+      "match": {
+        "type": "literal",
+        "pattern": "无需上传至母带",
+        "case_sensitive": true,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": "无需上传即可完成母带处理",
+      "priority": 60,
+      "when_source": "\\bno\\s+upload\\s+to\\s+master\\b"
+    },
+    {
+      "id": "post-in-your-voice",
+      "category": "contextual",
+      "term": "用您的声音（in your voice）",
+      "match": {
+        "type": "regex",
+        "pattern": "用(?:您|你)的声音",
+        "case_sensitive": true,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": "用你的口吻",
+      "priority": 60,
+      "when_source": "\\bin\\s+your\\s+voice\\b"
+    },
+    {
+      "id": "post-ai-support",
+      "category": "contextual",
+      "term": "AI 支持您的文档中的答案",
+      "match": {
+        "type": "literal",
+        "pattern": "AI 支持您的文档中的答案",
+        "case_sensitive": true,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": "基于你的文档生成 AI 客服回答",
+      "priority": 60,
+      "when_source": "\\bAI\\s+support\\s+answers?\\s+from\\s+your\\s+docs?\\b"
+    },
+    {
+      "id": "post-fully-multimodal",
+      "category": "contextual",
+      "term": "全多模态",
+      "match": {
+        "type": "literal",
+        "pattern": "全多模态",
+        "case_sensitive": true,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": "全模态",
+      "priority": 67,
+      "when_source": "\\b(?:fully\\s+multimodal|omni-?modal)\\b"
+    },
+    {
+      "id": "post-embedding",
+      "category": "contextual",
+      "term": "嵌入式（embedding 语境）",
+      "match": {
+        "type": "literal",
+        "pattern": "嵌入式",
+        "case_sensitive": true,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": "嵌入",
+      "priority": 65,
+      "when_source": "\\bembeddings?\\b",
+      "note": "仅原文含 embedding 时纠正；embedded 仍是“嵌入式”。"
+    },
+    {
+      "id": "post-agentic-retrieval",
+      "category": "contextual",
+      "term": "代理检索（agentic retrieval 语境）",
+      "match": {
+        "type": "literal",
+        "pattern": "代理检索",
+        "case_sensitive": true,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": "智能体式检索",
+      "priority": 69,
+      "when_source": "\\bagentic\\b"
+    },
+    {
+      "id": "post-agent-bare",
+      "category": "contextual",
+      "term": "代理（agent 语境）",
+      "match": {
+        "type": "literal",
+        "pattern": "代理",
+        "case_sensitive": true,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": "智能体",
+      "priority": 67,
+      "when_source": "\\bagent(?:s|ic)?\\b",
+      "note": "“代理人/特工/AI 代理”等更高优先级规则先匹配；仅在原文含 agent 时兜底。"
+    },
+    {
+      "id": "post-self-supervised",
+      "category": "contextual",
+      "term": "自我监督",
+      "match": {
+        "type": "literal",
+        "pattern": "自我监督",
+        "case_sensitive": true,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": "自监督",
+      "priority": 65,
+      "when_source": "\\bself[\\s-]supervised\\b"
+    },
+    {
+      "id": "post-one-take",
+      "category": "contextual",
+      "term": "一次性（one-take 标题语境）",
+      "match": {
+        "type": "literal",
+        "pattern": "一次性",
+        "case_sensitive": true,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": "一镜到底",
+      "priority": 65,
+      "scope": [
+        "title"
+      ],
+      "when_source": "\\bone[\\s-]take\\b"
+    },
+    {
+      "id": "post-self-speculative",
+      "category": "contextual",
+      "term": "自推测",
+      "match": {
+        "type": "literal",
+        "pattern": "自推测",
+        "case_sensitive": true,
+        "whole_word": false
+      },
+      "action": "post",
+      "zh": "自投机",
+      "priority": 65,
+      "when_source": "\\bself[\\s-]speculative\\b"
+    }
+  ],
+  "text_cleanup": [
+    {
+      "id": "strip-zero-width",
+      "pattern": "[\\u200B-\\u200D\\uFEFF]",
+      "replace": ""
+    },
+    {
+      "id": "space-before-cjk-punctuation",
+      "pattern": "\\s+([、，。：；！？）》】])",
+      "replace": "\\1"
+    },
+    {
+      "id": "space-after-cjk-open-punctuation",
+      "pattern": "([（《【])\\s+",
+      "replace": "\\1"
+    },
+    {
+      "id": "space-between-cjk",
+      "pattern": "(?<=[\\u4e00-\\u9fff])\\s+(?=[\\u4e00-\\u9fff])",
+      "replace": ""
+    },
+    {
+      "id": "fix-model-token-spacing",
+      "pattern": "\\b(GPT|Qwen|Claude|Gemini|GLM|Llama|DeepSeek|MiniMax)\\s+-(?=[A-Za-z0-9])",
+      "replace": "\\1-"
+    },
+    {
+      "id": "collapse-spaces",
+      "pattern": " {2,}",
+      "replace": " "
+    },
+    {
+      "id": "space-after-cjk-punctuation",
+      "pattern": "([，。：；！？、])\\s+(?=[A-Za-z0-9\\u4e00-\\u9fff])",
+      "replace": "\\1"
+    }
+  ],
+  "contextual_notes": {
+    "seed": "ByteDance Seed 品牌/模型系列（Seedream、Seedance、Seed Audio-Visual、Seed 1.x）保留 Seed；随机数种子→随机种子；seed data→种子数据。禁止无脑全局替换 Seed/种子。",
+    "distillation": "机器学习语境→蒸馏（知识蒸馏）；distilling X into Y 译“将 X 蒸馏为 Y”；避免“提炼/精华”。",
+    "harness": "agent harness→智能体框架/Agent Harness；test harness→测试框架；safety harness→安全带（非 AI 语境）。禁止把 agent harness 译成“特工安全带”。",
+    "token": "LLM token→Token/词元；鉴权/API token→令牌；不要混用“令牌”表示 LLM token。",
+    "private": "private learning/DP→隐私学习；private cloud/deployment→私有。",
+    "router": "MoE/expert/embedding router→路由；网络硬件路由器→路由器。",
+    "conversation": "conversation→对话；conversational→对话式，不是“会话”（session 才是会话）。",
+    "works": "标题末尾 Works 可能是“作品/有效/功能”，歧义大，未加自动替换，需人工或上下文判断。"
+  },
+  "hf_task_map": {
+    "text-generation": "文本生成",
+    "image-text-to-text": "图文理解与生成",
+    "text-to-image": "文生图",
+    "image-to-image": "图像转换",
+    "image-to-video": "图生视频",
+    "text-to-video": "文生视频",
+    "image-to-3d": "图生 3D",
+    "text-to-speech": "语音合成",
+    "text-to-audio": "文生音频",
+    "audio-to-audio": "语音转换",
+    "automatic-speech-recognition": "语音识别",
+    "audio-text-to-text": "语音对话",
+    "image-text-to-video": "图文生视频",
+    "any-to-any": "任意模态互转",
+    "robotics": "机器人",
+    "other": "其他",
+    "image-to-text": "图像转文本",
+    "audio-classification": "音频分类",
+    "depth-estimation": "深度估计",
+    "feature-extraction": "特征提取",
+    "fill-mask": "掩码填充",
+    "image-classification": "图像分类",
+    "image-segmentation": "图像分割",
+    "object-detection": "目标检测",
+    "question-answering": "问答",
+    "sentence-similarity": "句子相似度",
+    "summarization": "摘要",
+    "text-classification": "文本分类",
+    "token-classification": "词元分类",
+    "translation": "翻译",
+    "video-classification": "视频分类",
+    "visual-question-answering": "视觉问答",
+    "zero-shot-classification": "零样本分类"
+  }
+}

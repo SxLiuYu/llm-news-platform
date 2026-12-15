@@ -38,10 +38,10 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
     <div className={s.board}>
       <header className={s.head}>
         <div className={s.headLeft}>
-          <div className={s.headTitle}>Subscriptions</div>
+          <div className={s.headTitle}>订阅</div>
           <div className={s.dateRow}>
             <h1 className={s.h1}>订阅</h1>
-            <span className={s.headNote}>接入哪些平台与频道，决定日报和聚合页读什么</span>
+            <span className={s.headNote}>接入哪些平台与频道，决定采集范围与每日要闻的分栏</span>
           </div>
         </div>
         <div className={s.stats}>
@@ -52,7 +52,7 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
           <div className={s.statDiv} />
           <div className={s.stat}>
             <b>{today}</b>
-            <span>今日条目</span>
+            <span>近 7 天条目</span>
           </div>
           <div className={s.statDiv} />
           <div className={s.stat}>
@@ -67,7 +67,7 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
           <div className={s.blockHead}>
             <i />
             频道
-            <span className={s.hint}>订阅后优先进入日报与聚合页</span>
+            <span className={s.hint}>订阅后频道设为启用，每日要闻按已订阅频道分栏</span>
           </div>
           <div className={s.chRow}>
             {intros.map((c) => (
@@ -124,7 +124,7 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
               )}
             </div>
             <span className={s.hint}>
-              {q ? `命中 ${hitCount} 个信号源` : `今日抓取 ${today} 条 · 点开平台接入具体来源`}
+              {q ? `命中 ${hitCount} 个信号源` : `近 7 天抓取 ${today} 条 · 点开平台接入具体来源`}
             </span>
           </div>
           <SourceFlow

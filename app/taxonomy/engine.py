@@ -17,6 +17,25 @@ from ..config import ROOT
 from ..util import load_json, word_in
 
 
+# Chinese display labels for the taxonomy topics. Product, company and model
+# names are never translated; only the topic captions shown in the UI are.
+TOPIC_LABELS_ZH = {
+    "agents": "AI 智能体",
+    "models": "基础模型",
+    "infra": "AI 基础设施",
+    "regulation": "AI 治理与监管",
+    "embodied": "具身智能",
+    "funding": "融资与并购",
+    "media": "生成式媒体",
+    "health": "医疗健康 AI",
+}
+
+
+def topic_label_zh(topic_id: str, fallback: str | None = None) -> str:
+    key = str(topic_id or "")
+    return TOPIC_LABELS_ZH.get(key) or fallback or key
+
+
 @dataclass
 class Taxonomy:
     topics: list[dict[str, Any]] = field(default_factory=list)
@@ -143,7 +162,14 @@ def detect_lang(text: str) -> str:
 
 def taxonomy_summary(taxonomy: Taxonomy) -> dict[str, Any]:
     return {
-        "topics": [{"id": t["id"], "label": t.get("label", t["id"])} for t in taxonomy.topics],
+        "topics": [
+            {
+                "id": t["id"],
+                "label": t.get("label", t["id"]),
+                "label_zh": topic_label_zh(str(t["id"]), t.get("label")),
+            }
+            for t in taxonomy.topics
+        ],
         "entities": [{"id": e["id"], "name": e.get("name", e["id"])} for e in taxonomy.entities],
         "regions": sorted(taxonomy.regions),
     }

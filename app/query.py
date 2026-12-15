@@ -6,12 +6,70 @@ import json
 from datetime import datetime, timezone
 from typing import Any
 
+from . import translation_cache
 from .config import Settings, get_settings
 from .db import Database
+from .taxonomy import topic_label_zh
 from .util import format_ms, load_json, now_ms, truncate
 
 MAX_LIMIT = 200
 DEFAULT_LIMIT = 40
+
+# Chinese captions for the content_type column; unknown values fall back to the raw key.
+CONTENT_TYPE_LABELS_ZH = {
+    "article": "文章",
+    "paper": "论文",
+    "podcast": "播客",
+    "policy": "政策",
+    "news": "资讯",
+    "social": "社交",
+    "video": "视频",
+    "product": "产品",
+}
+
+
+def content_type_label_zh(value: Any) -> str:
+    key = str(value or "").strip().lower()
+    return CONTENT_TYPE_LABELS_ZH.get(key, key or "其他")
+
+
+def _fill_signal_zh(entries: list[dict[str, Any]], settings: Settings) -> None:
+    """Attach ``title_zh`` / ``summary_zh``: stored analysis first, then the shared cache.
+
+    Unknown text comes back as the source and is queued for a background
+    translation, so a search request never waits on Google.
+    """
+    if not entries:
+        return
+    enabled = bool(getattr(settings, "google_translate", True))
+    path = settings.data_dir / "translate-cache.json"
+    fields = ("title", "summary")
+    wanted: list[str] = []
+    seen: set[str] = set()
+    for entry in entries:
+        for field in fields:
+            text = str(entry.get(field) or "").strip()
+            zh_key = f"{field}_zh"
+            if not text:
+                entry[zh_key] = ""
+                continue
+            if str(entry.get(zh_key) or "").strip():
+                continue
+            if text not in seen:
+                seen.add(text)
+                wanted.append(text)
+    if not wanted:
+        return
+    translated = translation_cache.translate_cached(wanted, path=path, enabled=enabled)
+    by_text = dict(zip(wanted, translated, strict=False))
+    for entry in entries:
+        for field in fields:
+            text = str(entry.get(field) or "").strip()
+            zh_key = f"{field}_zh"
+            if text and not str(entry.get(zh_key) or "").strip():
+                entry[zh_key] = by_text.get(text) or text
+            elif not text:
+                entry[zh_key] = ""
 
 
 def _region_list(raw: Any) -> list[str]:
@@ -61,20 +119,30 @@ def signal_to_dict(
     source = (sources or {}).get(row["source_id"], {})
     summary = row.get("summary") or ""
     analysis = load_json(row.get("analysis"), {})
+    if not isinstance(analysis, dict):
+        analysis = {}
+    topics = load_json(row.get("topics"), [])
+    for topic in topics:
+        if isinstance(topic, dict) and topic.get("id"):
+            topic["label_zh"] = topic_label_zh(str(topic["id"]), topic.get("label"))
+    content_type = row.get("content_type") or "article"
     data: dict[str, Any] = {
         "signal_id": row["signal_id"],
         "title": row["title"],
+        "title_zh": str(analysis.get("title_zh") or "").strip(),
         "summary": truncate(summary, 280) if compact else summary,
+        "summary_zh": str(analysis.get("summary_zh") or "").strip(),
         "url": row.get("url") or "",
         "source": {
             "id": row["source_id"],
             "name": source.get("name") or row["source_id"],
             "tier": source.get("tier") or "",
         },
-        "content_type": row.get("content_type") or "article",
+        "content_type": content_type,
+        "content_type_label": content_type_label_zh(content_type),
         "lang": row.get("lang") or "",
         "regions": _region_list(row.get("regions")),
-        "topics": load_json(row.get("topics"), []),
+        "topics": topics,
         "entities": load_json(row.get("entities"), []),
         "relevance": float(row.get("relevance") or 0.0),
         "published_at": format_ms(int(row.get("published_at") or 0), settings.tz),
@@ -176,20 +244,22 @@ def search_signals(
     )
     sources = _source_map(db)
     memberships = _memberships(db, [row["signal_id"] for row in rows])
+    signals = [
+        signal_to_dict(
+            row,
+            settings=settings,
+            sources=sources,
+            memberships=memberships.get(row["signal_id"], []),
+            compact=compact,
+        )
+        for row in rows
+    ]
+    _fill_signal_zh(signals, settings)
     return {
         "total": total,
         "limit": limit,
         "offset": offset,
-        "signals": [
-            signal_to_dict(
-                row,
-                settings=settings,
-                sources=sources,
-                memberships=memberships.get(row["signal_id"], []),
-                compact=compact,
-            )
-            for row in rows
-        ],
+        "signals": signals,
     }
 
 
@@ -340,11 +410,25 @@ def stats(db: Database, *, group_by: str = "channel") -> dict[str, Any]:
         rows = db.query(
             "SELECT content_type AS key, COUNT(*) AS n FROM signals GROUP BY content_type ORDER BY n DESC"
         )
-        return {"group_by": "content_type", "items": [dict(row) for row in rows]}
+        return {
+            "group_by": "content_type",
+            "items": [
+                {
+                    "key": row["key"],
+                    "label": content_type_label_zh(row["key"]),
+                    "label_zh": content_type_label_zh(row["key"]),
+                    "n": row["n"],
+                }
+                for row in rows
+            ],
+        }
     if group_by == "region":
         return {"group_by": "region", "items": _count_json_column(db, "regions", comma=True)}
     if group_by == "topic":
-        return {"group_by": "topic", "items": _count_json_column(db, "topics")}
+        items = _count_json_column(db, "topics")
+        for item in items:
+            item["label_zh"] = topic_label_zh(str(item["key"]), item.get("label"))
+        return {"group_by": "topic", "items": items}
     if group_by == "entity":
         return {"group_by": "entity", "items": _count_json_column(db, "entities")}
     raise ValueError(f"unsupported group_by: {group_by}")

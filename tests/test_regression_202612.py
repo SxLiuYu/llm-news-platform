@@ -382,3 +382,30 @@ def test_daily_endpoint_queries_do_not_grow_with_items(settings, seeded_db, monk
     # brief lookup + at most one batched signal_scores/signals read; a per-item
     # query would push this into the tens for a seeded database
     assert len(statements) <= 6, f"/api/daily issued {len(statements)} queries:\n" + "\n".join(statements)
+
+
+def test_openapi_lists_every_mcp_tool(settings, seeded_db):
+    """The docs are generated from tool_definitions(), so they cannot go stale."""
+    from fastapi.testclient import TestClient
+
+    from app.api import create_app, mcp_openapi
+    from app.mcp_server import tool_definitions
+
+    tools = tool_definitions()
+    client = TestClient(create_app(settings, database=seeded_db))
+    spec = client.get("/openapi.json").json()
+    paths = spec["paths"]
+
+    for tool in tools:
+        path = f"/mcp/tools/{tool['name']}"
+        assert path in paths, f"{path} missing from OpenAPI"
+        operation = paths[path]["post"]
+        assert operation["x-mcp-tool"] == tool["name"]
+        arguments = operation["requestBody"]["content"]["application/json"]["schema"][
+            "properties"
+        ]["params"]["properties"]["arguments"]
+        assert arguments == (tool.get("inputSchema") or {"type": "object", "properties": {}})
+
+    # a new tool shows up without touching the generator
+    extra = mcp_openapi([{"name": "brand_new", "description": "d", "inputSchema": {"type": "object"}}])
+    assert "brand_new" in str(extra)

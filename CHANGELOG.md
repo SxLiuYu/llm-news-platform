@@ -366,6 +366,12 @@ All notable changes are documented here. Format follows
   misses 500ms (audit target). A regression test pins the query count instead
   of wall-clock time, so a return to per-item queries fails in CI; measured
   14.2ms P50 / 18.0ms P95 on a seeded SQLite database.
+- The OpenAPI document now lists every MCP tool. `mcp_openapi()` builds one
+  `POST /mcp/tools/<name>` path per entry of `tool_definitions()`, carrying the
+  tool's `inputSchema` as the JSON-RPC `arguments` body, and `create_app`
+  installs it into FastAPI's generated schema, so `/docs` and `/openapi.json`
+  show the same tools the server serves. Generated from the tool list, so a new
+  tool cannot be left out of the spec.
 
 - 播客音频恢复：dev 的阅读视图此前完全没有 `audio` 字段，前端只能回落请求
   `/api/audio`，而且该接口把直链音频当 HTML 解析。现在视图直接取采集记录

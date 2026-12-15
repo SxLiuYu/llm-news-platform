@@ -171,6 +171,70 @@ def _is_loopback(host: str | None) -> bool:
     return host in {"127.0.0.1", "::1", "localhost"} or host.startswith("::ffff:127.")
 
 
+def mcp_openapi(tools: list[dict[str, Any]]) -> dict[str, Any]:
+    """OpenAPI 3 fragment describing the MCP tools, derived from tool_definitions().
+
+    Each MCP tool becomes one path carrying its JSON-RPC request body, so a
+    client generator or the docs page can show the same list the server serves.
+    Built from the tool list rather than a hand-written copy, so adding a tool
+    cannot leave the spec behind.
+    """
+    paths: dict[str, Any] = {}
+    for tool in tools:
+        name = str(tool.get("name") or "").strip()
+        if not name:
+            continue
+        schema = tool.get("inputSchema") or {"type": "object", "properties": {}}
+        paths[f"/mcp/tools/{name}"] = {
+            "post": {
+                "tags": ["MCP"],
+                "summary": name,
+                "description": str(tool.get("description") or ""),
+                "requestBody": {
+                    "required": True,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "jsonrpc": {"type": "string", "enum": ["2.0"]},
+                                    "id": {},
+                                    "method": {"type": "string", "enum": ["tools/call"]},
+                                    "params": {
+                                        "type": "object",
+                                        "properties": {
+                                            "name": {"type": "string", "enum": [name]},
+                                            "arguments": schema,
+                                        },
+                                        "required": ["name"],
+                                    },
+                                },
+                                "required": ["jsonrpc", "method", "params"],
+                            }
+                        }
+                    },
+                },
+                "responses": {"200": {"description": "JSON-RPC result"}},
+                "x-mcp-tool": name,
+            }
+        }
+    return {"paths": paths}
+
+
+def _install_openapi(app: Any, tools: list[dict[str, Any]]) -> None:
+    """Extend FastAPI's generated spec with one path per MCP tool."""
+    original = app.openapi
+
+    def openapi() -> dict[str, Any]:
+        if not app.openapi_schema:
+            schema = original()
+            schema.setdefault("paths", {}).update(mcp_openapi(tools)["paths"])
+            app.openapi_schema = schema
+        return app.openapi_schema
+
+    app.openapi = openapi
+
+
 def create_app(settings: Settings | None = None, database: Database | None = None) -> FastAPI:
     settings = settings or get_settings()
     settings.ensure_dirs()
@@ -199,6 +263,9 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     )
     app.state.db = db
     app.state.settings = settings
+    from .mcp_server import tool_definitions as _tool_definitions
+
+    _install_openapi(app, _tool_definitions())
 
     @app.middleware("http")
     async def _revalidate_html(request: Request, call_next):

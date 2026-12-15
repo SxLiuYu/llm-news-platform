@@ -372,6 +372,13 @@ All notable changes are documented here. Format follows
   installs it into FastAPI's generated schema, so `/docs` and `/openapi.json`
   show the same tools the server serves. Generated from the tool list, so a new
   tool cannot be left out of the spec.
+- Schema migrations are recorded instead of re-tried blindly. `init_schema` used
+  to run every `ALTER TABLE` on every start and swallow "duplicate column", so
+  there was no record of what had been applied and no way to tell a skipped
+  migration from a broken one. `apply_migrations()` now skips entries already
+  marked in `schema_meta` as `migration:<table>.<column>`, adopts an existing
+  column (a database older than the bookkeeping) without error, and lets any
+  other failure abort startup. `SCHEMA_VERSION` is unchanged.
 
 - 播客音频恢复：dev 的阅读视图此前完全没有 `audio` 字段，前端只能回落请求
   `/api/audio`，而且该接口把直链音频当 HTML 解析。现在视图直接取采集记录

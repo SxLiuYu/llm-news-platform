@@ -8,6 +8,7 @@ same. Timestamps are integer milliseconds since the Unix epoch.
 from __future__ import annotations
 
 import sqlite3
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator, Sequence
@@ -108,6 +109,44 @@ def _is_duplicate_error(exc: Exception) -> bool:
         return bool(code) and code[0] == 1062
     text = str(exc).lower()
     return any(marker in text for marker in _DUPLICATE_MARKERS)
+
+
+def _applied_migrations(db: "Database") -> set[str]:
+    rows = db.query(
+        "SELECT key_name FROM schema_meta WHERE key_name LIKE 'migration:%'"
+    )
+    return {str(row["key_name"]).split(":", 1)[1] for row in rows}
+
+
+def apply_migrations(db: "Database") -> list[str]:
+    """Apply every MIGRATIONS entry that has not run yet, in order.
+
+    Each entry is recorded in ``schema_meta`` as ``migration:<id>`` once it
+    succeeds, so a re-run is a no-op and a failure stops the startup instead of
+    being swallowed. A column that already exists (a database created before
+    this bookkeeping, or by schema.sql) is recorded as applied without error,
+    which keeps the first run on an old database working.
+    """
+    done = _applied_migrations(db)
+    applied: list[str] = []
+    for table, column, ddl in MIGRATIONS:
+        migration_id = f"{table}.{column}"
+        if migration_id in done:
+            continue
+        sql = f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"
+        try:
+            db.execute(sql)
+        except Exception as exc:  # the column is already there
+            text = str(exc).lower()
+            if "duplicate" not in text:
+                raise
+        db.upsert(
+            "schema_meta",
+            {"key_name": f"migration:{migration_id}"},
+            {"value_text": str(int(time.time() * 1000))},
+        )
+        applied.append(migration_id)
+    return applied
 
 
 class Database:
@@ -232,19 +271,7 @@ class Database:
                 else:
                     with conn.cursor() as cur:
                         cur.execute(sql)
-        for table, column, ddl in MIGRATIONS:
-            sql = f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"
-            try:
-                with self.connect() as conn:
-                    if self.backend == "sqlite":
-                        conn.execute(sql)
-                    else:
-                        with conn.cursor() as cur:
-                            cur.execute(sql)
-            except Exception as exc:  # column already there
-                text = str(exc).lower()
-                if "duplicate" not in text:
-                    raise
+        apply_migrations(self)
         for index_sql in INDEXES:
             sql = index_sql if self.backend == "sqlite" else _translate(index_sql)
             try:

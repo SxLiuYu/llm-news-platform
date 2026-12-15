@@ -196,7 +196,7 @@ a.itemTitle:hover {
 
 .kwRow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 64px 30px 34px;
+  grid-template-columns: minmax(0, 1fr) 64px 46px 34px;
   gap: 8px;
   align-items: center;
   font-size: 12px;
@@ -243,6 +243,13 @@ a.itemTitle:hover {
 
 .kwDown {
   color: var(--accent);
+}
+
+.kwNote {
+  margin-top: 12px;
+  color: var(--ink-sub, #8b959d);
+  font-size: 11px;
+  line-height: 1.55;
 }
 
 /* 每日聚类热度 */
@@ -442,7 +449,7 @@ a.itemTitle:hover {
   }
 
   .kwRow {
-    grid-template-columns: minmax(0, 1fr) 48px 28px 30px;
+    grid-template-columns: minmax(0, 1fr) 48px 42px 30px;
     gap: 6px;
   }
 }

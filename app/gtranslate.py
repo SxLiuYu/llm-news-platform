@@ -67,7 +67,7 @@ _PROTECTED = [
     # Benchmark and dataset names that carry a version number
     re.compile(r"\b(?:SWE-bench|LiveBench|Terminal-Bench|Humanity's Last Exam|MMLU|GPQA|HLE)\b(?:\s*[\d.]+)?", re.I),
 ]
-_TOKEN = "D1TERM{}QXZ"
+_TOKEN = glossary.TOKEN
 _LATIN_ALNUM = re.compile(r"[A-Za-z0-9]")
 
 
@@ -133,6 +133,28 @@ def _restore_terms(text: str, terms: dict[str, str]) -> str:
     return glossary.cleanup(value)
 
 
+def _needs_network(masked: str, terms: dict[str, str]) -> bool:
+    """False when only protected placeholders/punctuation/digits are left.
+
+    Sending a lone placeholder to Google is what produced ``D1术语0QXZ``
+    garbage: the service translated the word TERM inside it. Such a text is
+    already fully resolved by restoring the terms locally.
+    """
+    if not terms:
+        return True
+    remainder = masked
+    for token in terms:
+        remainder = remainder.replace(token, " ")
+    return any(ch.isalpha() for ch in remainder)
+
+
+def _guard_residue(source: str, value: str) -> str:
+    """Never pass a translation that still carries a placeholder back out."""
+    if glossary.RESIDUE.search(value or ""):
+        return source
+    return value
+
+
 def _request(
     texts: list[str],
     target: str,
@@ -143,11 +165,23 @@ def _request(
     """One batched call; None when the endpoint failed or answered oddly."""
     is_zh = target.lower().startswith("zh")
     protected = [
-        (text, *_protect_for_target(text, target=target, preserve_terms=preserve_terms, scope=scope))
-        for text in texts
+        (source, *_protect_for_target(source, target=target, preserve_terms=preserve_terms, scope=scope))
+        for source in texts
     ]
+    out: list[str] = [""] * len(texts)
+    network: list[tuple[int, str, str, dict[str, str]]] = []
+    for index, (source, masked, terms) in enumerate(protected):
+        if _needs_network(masked, terms):
+            network.append((index, source, masked, terms))
+            continue
+        value = _restore_terms(masked, terms)
+        if is_zh:
+            value = glossary.post_process(source, value, scope=scope)
+        out[index] = _guard_residue(source, value)
+    if not network:
+        return out
     params: list[tuple[str, str]] = [("client", "gtx"), ("sl", "auto"), ("tl", target), ("dt", "t")]
-    params.extend(("q", protected_text) for _, protected_text, _ in protected)
+    params.extend(("q", masked) for _, _, masked, _ in network)
     url = f"{ENDPOINT}?{urllib.parse.urlencode(params)}"
     try:
         request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
@@ -155,22 +189,21 @@ def _request(
             data = json.loads(response.read().decode("utf-8", "replace"))
     except (urllib.error.URLError, TimeoutError, ValueError, OSError):
         return None
-    if not isinstance(data, list) or len(data) != len(texts):
+    if not isinstance(data, list) or len(data) != len(network):
         return None
-    out: list[str] = []
-    for item, (source, _, terms) in zip(data, protected, strict=False):
+    for (index, source, masked, terms), item in zip(network, data, strict=False):
         raw = ""
         if isinstance(item, list) and item and isinstance(item[0], str):
             raw = item[0]
         elif isinstance(item, str):
             raw = item
         if not raw:
-            out.append("")
+            out[index] = ""
             continue
         value = _restore_terms(raw, terms)
         if is_zh:
             value = glossary.post_process(source, value, scope=scope)
-        out.append(value)
+        out[index] = _guard_residue(source, value)
     return out
 
 

@@ -302,6 +302,10 @@ def _keywords(
             "term": term,
             "heat": round(100 * value[0] / scale) if value[0] else 0,
             "delta": round(100 * (value[0] - value[1]) / scale),
+            # raw counts so the board can show how many tagged signals stand
+            # behind a number instead of only the normalized bars
+            "count": value[0],
+            "prev": value[1],
         }
         for term, value in counts.items()
     ]

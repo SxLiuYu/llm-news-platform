@@ -607,7 +607,8 @@ def test_google_title_translation_preserves_model_names():
 
     protected, terms = gtranslate._protect_terms("Introducing Claude Haiku 5.5")
     assert "Claude Haiku 5.5" not in protected
-    assert gtranslate._restore_terms("介绍 D1TERM0QXZ", terms) == "介绍 Claude Haiku 5.5"
+    token = next(iter(terms))
+    assert gtranslate._restore_terms(f"介绍 {token}", terms) == "介绍 Claude Haiku 5.5"
 
 
 def test_translate_pending_rebuilds_cached_views(db, settings, monkeypatch):

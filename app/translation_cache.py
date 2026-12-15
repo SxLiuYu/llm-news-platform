@@ -55,7 +55,11 @@ def _read_disk(path: Path) -> dict[str, str]:
         return {}
     if not isinstance(data, dict):
         return {}
-    return {str(key): value for key, value in data.items() if isinstance(value, str) and value}
+    return {
+        str(key): value
+        for key, value in data.items()
+        if isinstance(value, str) and value and not glossary.RESIDUE.search(value)
+    }
 
 
 def _cache(path: Path, *, reload: bool = False) -> dict[str, str]:
@@ -103,7 +107,7 @@ def _translate_batch(path: Path, texts: list[str]) -> dict[str, str]:
     updates: dict[str, str] = {}
     for text, zh in zip(texts, translated, strict=False):
         value = normalize(zh)
-        if value:
+        if value and not glossary.RESIDUE.search(value):
             # a source kept verbatim (product names, mixed titles) counts as settled;
             # glossary post rules also repair entries translated by an older build
             updates[cache_key(text)] = normalize(glossary.post_process(text, value))
@@ -170,6 +174,8 @@ def _resolve(
             results.append("")
             continue
         hit = cache.get(cache_key(text))
+        if hit and glossary.RESIDUE.search(hit):
+            hit = ""
         if hit:
             # idempotent post correction so entries written before a glossary
             # rule existed still benefit without rewriting the cache file

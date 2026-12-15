@@ -224,9 +224,9 @@ def test_gtranslate_zh_protects_pins_and_post_processes(monkeypatch):
         target="zh-CN",
         scope="title",
     )
-    assert result == ["正式发布 Seedream 5.5 模型", "A local AI 智能体模型"]
+    assert result == ["正式发布 Seedream 5.5", "A local AI 智能体模型"]
     assert all("Seedream" not in text and "Introducing" not in text for text in seen[:1])
-    assert "D1TERM" in seen[0]
+    assert glossary.TOKEN.format(0) in seen[0]
     # non-Chinese targets keep their old behaviour (no pin / post rules)
     result_en = gtranslate.translate_texts(["agent"], target="en")
     assert result_en == ["agent 模型"]
@@ -309,3 +309,32 @@ def test_post_process_stored_translations_updates_db_idempotently(db):
     second = post_process_stored_translations(db)
     assert second["changed"] == 0
     assert second["titles_changed"] == 0 and second["summaries_changed"] == 0
+
+
+def test_pure_protected_terms_do_not_call_google(monkeypatch):
+    def fail(*args, **kwargs):
+        raise AssertionError("a fully protected term should not reach Google")
+
+    monkeypatch.setattr(gtranslate.urllib.request, "urlopen", fail)
+    assert gtranslate.translate_texts(["Foundation Models", "AI Agents", "Anthropic"], target="zh-CN") == [
+        "基础模型",
+        "AI 智能体",
+        "Anthropic",
+    ]
+
+
+def test_placeholder_residue_is_never_returned_or_cached(tmp_path: Path, monkeypatch):
+    cache_path = tmp_path / "translate-cache.json"
+    source = "Foundation Models"
+    cache_path.write_text(
+        json.dumps({translation_cache.cache_key(source): "D1术语0QXZ"}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        gtranslate,
+        "translate_texts",
+        lambda texts, **kwargs: ["基础模型" for _ in texts],
+    )
+    assert translation_cache.translate_cached([source], path=cache_path, sync_limit=5) == ["基础模型"]
+    stored = json.loads(cache_path.read_text(encoding="utf-8"))
+    assert stored[translation_cache.cache_key(source)] == "基础模型"

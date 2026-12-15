@@ -28,7 +28,12 @@ from pathlib import Path
 from typing import Iterable
 
 DATA_FILE = Path(__file__).with_name("glossary_zh.json")
-TOKEN = "D1TERM{}QXZ"
+# The old token ("D1TERM0QXZ") contained an English word and Google translated
+# it to "D1术语0QXZ" when it was the whole query; the new form has no word-like
+# part and must stay verbatim. Keep the two builders (protect / gtranslate)
+# on this one template.
+TOKEN = "ZXQ{}QZX"
+RESIDUE = re.compile(r"(?:D1TERM\d+QXZ|D1术语\d+QXZ|ZXQ\d+QZX)")
 
 _CJK = re.compile(r"[\u4e00-\u9fff]")
 

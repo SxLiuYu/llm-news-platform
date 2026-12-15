@@ -31,7 +31,7 @@ type Brief = {
   created_at?: number;
   sections?: BriefSection[];
 };
-type DailyKeyword = { term: string; term_zh?: string; heat: number; delta: number };
+type DailyKeyword = { term: string; term_zh?: string; heat: number; delta: number; count?: number; prev?: number };
 type DailyHot = {
   id: string;
   heat: number;
@@ -51,6 +51,9 @@ type BriefState =
   | { status: "ok"; brief: Brief; daily: Daily | null }
   | { status: "empty"; daily: Daily | null }
   | { status: "error"; message: string; daily: Daily | null };
+
+/** Leftover translation placeholders that must never be shown as a label */
+const TERM_RESIDUE = /(?:D1TERM|D1术语|ZXQ)\d+(?:QXZ|QZX)/;
 
 /** Chinese labels for the rule taxonomy's English terms; used when term_zh is empty */
 const KEYWORD_ZH: Record<string, string> = {
@@ -408,7 +411,7 @@ function KeywordCard({ keywords, date }: { keywords: DailyKeyword[]; date?: stri
           <div>
             <h2>今日热词</h2>
             <p>
-              规则主题与实体统计{date ? ` · ${date}` : ""} · {keywords.length} 个
+              按今日资讯的主题与实体标签统计{date ? ` · ${date}` : ""} · {keywords.length} 个
             </p>
           </div>
         </div>
@@ -417,20 +420,27 @@ function KeywordCard({ keywords, date }: { keywords: DailyKeyword[]; date?: stri
         {keywords.length ? (
           <ul className={b.kwList}>
             {keywords.map((item) => {
-              const label = item.term_zh || KEYWORD_ZH[item.term] || item.term;
+              const zh = item.term_zh && !TERM_RESIDUE.test(item.term_zh) ? item.term_zh : "";
+              const label = zh || KEYWORD_ZH[item.term] || item.term;
               const heat = Math.max(0, Math.min(100, Number(item.heat) || 0));
               const delta = Number(item.delta) || 0;
+              const counts =
+                item.count != null
+                  ? `今日 ${item.count} 条${item.prev != null ? `，昨日 ${item.prev} 条` : ""}`
+                  : "";
               return (
                 <li
                   className={b.kwRow}
                   key={item.term}
-                  title={label !== item.term ? item.term : undefined}
+                  title={[label !== item.term ? item.term : "", counts, `热度 ${Math.round(heat)}`].filter(Boolean).join(" · ")}
                 >
                   <span className={b.kwTerm}>{label}</span>
                   <span className={b.kwBar} aria-hidden>
                     <i style={{ width: `${Math.max(4, (heat / maxHeat) * 100)}%` }} />
                   </span>
-                  <span className={b.kwHeat}>{Math.round(heat)}</span>
+                  <span className={b.kwHeat}>
+                    {item.count != null ? `${item.count}条` : Math.round(heat)}
+                  </span>
                   <span className={delta >= 0 ? b.kwUp : b.kwDown}>
                     {delta > 0 ? `+${delta}` : delta}
                   </span>
@@ -440,6 +450,11 @@ function KeywordCard({ keywords, date }: { keywords: DailyKeyword[]; date?: stri
           </ul>
         ) : (
           <div className="industry-rank-empty">暂无热词数据</div>
+        )}
+        {keywords.length > 0 && (
+          <div className={b.kwNote}>
+            来自今日资讯已有的主题/实体标签，不是编造词表：右侧数字是今日出现条数，进度条为今日条数按最高值归一，+/- 为较昨日增量（同一归一尺度）。
+          </div>
         )}
       </div>
     </section>

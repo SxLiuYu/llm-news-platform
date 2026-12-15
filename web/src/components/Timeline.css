@@ -326,3 +326,170 @@
     padding: 8px 14px 0;
   }
 }
+
+/* 模型 page: vertical release axis. Today at the top, days descend, and a
+   continuous rail runs down the left so the reading direction is the arrow of
+   time. Same tokens as .industry-timeline so both themes match. */
+.model-axis {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 4px 27px 18px;
+  list-style: none;
+}
+
+.model-axis-day {
+  position: relative;
+  padding: 2px 0 14px 26px;
+}
+
+/* the rail: starts under the first dot, stops at the last day */
+.model-axis-day::before {
+  content: "";
+  position: absolute;
+  top: 14px;
+  bottom: 0;
+  left: 5px;
+  width: 2px;
+  background: var(--rule, #e6e0f2);
+}
+
+.model-axis-day:last-of-type::before {
+  bottom: auto;
+  height: 14px;
+}
+
+.model-axis-day-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+}
+
+.model-axis-day-head::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -26px;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  border: 2px solid var(--rule, #e6e0f2);
+  border-radius: 50%;
+  background: var(--reader, #fff);
+}
+
+.model-axis-day-head time {
+  color: var(--ink, #221d33);
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+
+.model-axis-now {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(122, 92, 240, 0.16);
+  color: #8f73ff;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.model-axis-count {
+  color: var(--ink-sub, #8b959d);
+  font-size: 11px;
+}
+
+.model-axis-items {
+  display: grid;
+  gap: 0;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.model-axis-item {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  gap: 10px;
+  padding: 7px 0;
+}
+
+.model-axis-dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: #7a5cf0;
+}
+
+.model-axis-dot.is-hf {
+  background: #2a9fc4;
+}
+
+.model-axis-body {
+  min-width: 0;
+}
+
+.model-axis-body a {
+  display: block;
+  color: var(--ink, #221d33);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-decoration: none;
+}
+
+.model-axis-body a:hover {
+  color: #8f73ff;
+  text-decoration: underline;
+}
+
+.model-axis-summary {
+  display: -webkit-box;
+  margin: 3px 0 0;
+  overflow: hidden;
+  color: var(--ink-sub, #6f6685);
+  font-size: 12px;
+  line-height: 1.55;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.model-axis-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 3px;
+  color: var(--ink-sub, #8b959d);
+  font-size: 11px;
+}
+
+.model-axis-tag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(122, 92, 240, 0.16);
+  color: #8f73ff;
+  font-weight: 700;
+}
+
+.model-axis-tag.is-hf {
+  background: rgba(42, 159, 196, 0.16);
+  color: #3fb4d8;
+}
+
+@media (max-width: 900px) {
+  .model-axis {
+    padding: 4px 14px 14px;
+  }
+  .model-axis-body a {
+    padding: 10px 0;
+    margin: -10px 0;
+    font-size: 13px;
+  }
+  .model-axis-summary {
+    font-size: 12.5px;
+  }
+}

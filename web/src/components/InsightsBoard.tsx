@@ -863,6 +863,128 @@ function TimelinePage() {
 }
 
 /** 模型: Hugging Face's newest releases and its hottest models. */
+/** Vertical model timeline for the 模型 page: today at the top, older below.
+ *  The 时间线 board shows one flat list; this groups the same feed by day and
+ *  draws a continuous rail, so "what shipped when" reads top-down. */
+function ModelTimelineCard({ days = 60 }: { days?: number }) {
+  const timeline = useApi<Timeline>(`/api/insights/timeline?days=${days}&limit=60`);
+  const items = timeline.data?.items ?? [];
+  const groups = useMemo(() => {
+    const byDate = new Map<string, TimelineEntry[]>();
+    for (const item of items) {
+      const list = byDate.get(item.date) ?? [];
+      list.push(item);
+      byDate.set(item.date, list);
+    }
+    // newest day first: the API already returns items newest-first
+    return Array.from(byDate.entries());
+  }, [items]);
+  const today = useMemo(() => {
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  }, []);
+  return (
+    <section
+      className="industry-card"
+      data-brand="timeline"
+      style={{ gridColumn: "span 12" }}
+    >
+      <CardHead
+        brand="轴"
+        title="模型发布年表"
+        note={`今天在最上方，向下回溯近 ${timeline.data?.days ?? days} 天 · 共 ${timeline.data?.count ?? 0} 条`}
+      />
+      <ol className="model-axis">
+        {groups.map(([date, entries], index) => {
+          const isToday = date === today;
+          return (
+            <li className="model-axis-day" key={date}>
+              <div className="model-axis-day-head">
+                <time dateTime={date}>{date}</time>
+                {isToday && <span className="model-axis-now">今天</span>}
+                <span className="model-axis-count">{entries.length} 条</span>
+              </div>
+              <ul className="model-axis-items">
+                {entries.map((item, entryIndex) => {
+                  const summary = item.summary_zh || item.summary || "";
+                  const originalSummary =
+                    item.summary && item.summary !== summary
+                      ? item.summary
+                      : undefined;
+                  return (
+                    <li
+                      className="model-axis-item"
+                      key={`${item.kind}-${item.url}-${entryIndex}`}
+                    >
+                      <span
+                        className={`model-axis-dot ${item.kind === "hf" ? "is-hf" : ""}`}
+                        aria-hidden
+                      />
+                      <div className="model-axis-body">
+                        <a
+                          href={item.url}
+                          {...EXT}
+                          title={
+                            item.title_zh && item.title_zh !== item.title
+                              ? item.title
+                              : undefined
+                          }
+                        >
+                          {item.title_zh || item.title}
+                        </a>
+                        {summary && (
+                          <p className="model-axis-summary" title={originalSummary}>
+                            {summary}
+                          </p>
+                        )}
+                        <div className="model-axis-meta">
+                          <span
+                            className={`model-axis-tag ${item.kind === "hf" ? "is-hf" : ""}`}
+                          >
+                            {item.kind === "hf" ? "HF 新模型" : "发布报道"}
+                          </span>
+                          {item.source && <span>{item.source}</span>}
+                          {item.detail && <span>{item.detail}</span>}
+                          <BookmarkButton
+                            item={{
+                              id: item.url || `model-axis:${item.title}`,
+                              title: item.title,
+                              title_zh: item.title_zh,
+                              url: item.url,
+                              source: item.source,
+                              date: item.date,
+                              kind: item.kind === "hf" ? "model" : "timeline",
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              {index === groups.length - 1 && <span className="model-axis-end" aria-hidden />}
+            </li>
+          );
+        })}
+        {timeline.loading && (
+          <li className="industry-rank-empty">年表加载中…</li>
+        )}
+        {!timeline.loading && !groups.length && (
+          <li className="industry-rank-empty">
+            {timeline.error
+              ? `年表暂不可用：${timeline.error}`
+              : "该时间窗内没有识别到发布事件"}
+          </li>
+        )}
+      </ol>
+      <div className="industry-card-foot">
+        与「时间线」板块同一份数据：按标题里的发布动词叠加模型关键词筛选并去重，同一型号 7 天内只保留最早的一条。这里按日期分组、今天在最上方；模型名保留原文，英文标题为机器翻译。
+      </div>
+    </section>
+  );
+}
+
 function ModelsBoardPage() {
   const board = useApi<ModelsBoard>("/api/insights/hf-models");
   const [tab, setTab] = useState<"fresh" | "trending">("fresh");
@@ -1042,6 +1164,7 @@ function ModelsBoardPage() {
           trendingScore 排序。
         </div>
       </section>
+      <ModelTimelineCard days={board.data?.days ?? 60} />
     </div>
   );
 }

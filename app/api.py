@@ -45,6 +45,7 @@ from .query import (
     stats,
 )
 from .reader.platforms import clean_summary
+from .robots import cache_stats as robots_cache_stats
 from .taxonomy import load_taxonomy, taxonomy_summary, topic_label_zh
 from .util import load_json, truncate
 
@@ -248,6 +249,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             "email_enabled": settings.email_enabled,
             "admin_enabled": bool(admin_token),
             "counts": counts,
+            "robots_cache": robots_cache_stats(),
         }
 
     @app.get("/healthz")

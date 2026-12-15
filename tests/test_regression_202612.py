@@ -3,7 +3,7 @@
 Coverage:
 - prompt version upgrade triggers re-scoring
 - demo scoring uses distinct run_ids
-- robots cache stays bounded
+- robots cache stays bounded and reports hit/miss counters
 - since parameter parsing handles seconds/milliseconds
 - daily payload avoids N+1 queries
 """
@@ -171,3 +171,69 @@ def test_demo_scoring_replay_keeps_score_rows_unique(tmp_path, monkeypatch):
         "SELECT score_id, COUNT(*) AS n FROM signal_scores GROUP BY score_id HAVING n > 1"
     )
     assert not dupes, f"score_id must stay unique, got {dupes}"
+
+
+def test_robots_cache_stats_track_hits_misses_and_ttl(settings):
+    """Hit rate is observable: a second lookup is a hit, an expired entry a miss."""
+    from app import robots
+
+    robots.clear_cache()
+    robots.reset_stats()
+    origin = "https://stats.example"
+    robots.robots_text(origin, settings)
+    robots.robots_text(origin, settings)
+    stats = robots.cache_stats()
+    assert stats["misses"] == 1, "the first lookup populates the cache"
+    assert stats["hits"] == 1, "the second lookup is served from the cache"
+    assert stats["hit_rate"] == 0.5
+    assert stats["entries"] == 1
+
+    # age the entry past the TTL: the next lookup must count as a miss again
+    stamp, text = robots._CACHE[origin]
+    robots._CACHE[origin] = (stamp - robots._CACHE_TTL_SECONDS, text)
+    robots.robots_text(origin, settings)
+    stats = robots.cache_stats()
+    assert stats["misses"] == 2
+    assert stats["hits"] == 1
+
+    robots.clear_cache()
+    robots.reset_stats()
+
+
+def test_robots_cache_stats_count_evictions(settings):
+    """Evictions are counted, so a cache that is too small is visible."""
+    from app import robots
+
+    robots.clear_cache()
+    robots.reset_stats()
+    for i in range(robots._CACHE_MAX + 3):
+        robots.robots_text(f"https://evict{i}.example", settings)
+    stats = robots.cache_stats()
+    assert stats["evictions"] == 3
+    assert stats["entries"] == robots._CACHE_MAX
+
+    robots.clear_cache()
+    robots.reset_stats()
+
+
+def test_health_reports_robots_cache_stats(settings, seeded_db):
+    """GET /api/health carries the robots cache counters."""
+    from fastapi.testclient import TestClient
+
+    from app import robots
+    from app.api import create_app
+
+    robots.clear_cache()
+    robots.reset_stats()
+    robots.robots_text("https://health.example", settings)
+
+    data = TestClient(create_app(settings, database=seeded_db)).get("/api/health").json()
+    stats = data["robots_cache"]
+    assert stats["misses"] == 1
+    assert stats["hits"] == 0
+    assert stats["entries"] == 1
+    assert stats["max_entries"] == robots._CACHE_MAX
+    assert set(stats) == {"hits", "misses", "evictions", "entries", "max_entries", "hit_rate"}
+
+    robots.clear_cache()
+    robots.reset_stats()

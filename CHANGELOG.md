@@ -7,6 +7,12 @@ All notable changes are documented here. Format follows
 
 ### Added
 
+- The robots.txt cache reports its own health: `robots.cache_stats()` returns
+  hits, misses, evictions, entries, the bound and the hit rate since process
+  start, and `GET /api/health` carries it under `robots_cache`. A worker whose
+  hit rate stays low now shows that its TTL or `_CACHE_MAX` is too small for
+  the number of hosts it visits, without adding a metrics stack. Counters are
+  per process, so each API and worker instance reports its own.
 - 数据看板改为四个子页：模型能力、开源生态、融资数据、产品榜单。模型能力读
   Artificial Analysis 综合榜与 SWE-bench/HLE 独立基准；开源生态读 GitHub Trending
   与 Hugging Face 新发布；融资数据读 AI 企业融资事件；产品榜单读 AI

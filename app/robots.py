@@ -23,17 +23,24 @@ _CACHE_TTL_SECONDS = 86400
 # its robots cache without limit.
 _CACHE_MAX = 1024
 _CACHE: OrderedDict[str, tuple[float, str | None]] = OrderedDict()
+# Lookup counters since process start: a high miss rate means the TTL or the
+# cache bound is too small for the number of hosts a worker visits. Exposed on
+# /api/health so a long-running deployment can watch it without a metrics stack.
+_STATS = {"hits": 0, "misses": 0, "evictions": 0}
 
 
 def _cache_get(origin: str, now: float) -> tuple[bool, str | None]:
     entry = _CACHE.get(origin)
     if entry is None:
+        _STATS["misses"] += 1
         return False, None
     stamp, text = entry
     if now - stamp >= _CACHE_TTL_SECONDS:
         _CACHE.pop(origin, None)
+        _STATS["misses"] += 1
         return False, None
     _CACHE.move_to_end(origin)
+    _STATS["hits"] += 1
     return True, text
 
 
@@ -42,6 +49,7 @@ def _cache_put(origin: str, now: float, text: str | None) -> None:
     _CACHE.move_to_end(origin)
     while len(_CACHE) > _CACHE_MAX:
         _CACHE.popitem(last=False)
+        _STATS["evictions"] += 1
 
 
 def _compile(pattern: str) -> re.Pattern[str]:
@@ -149,6 +157,26 @@ def is_allowed_url(url: str, settings: Settings, user_agent: str | None = None) 
         return True
     token = (user_agent or settings.fetch_user_agent).split("/", 1)[0].lower()
     return is_allowed(text, token, path)
+
+
+def cache_stats() -> dict[str, int | float]:
+    """Cache counters since process start (hits, misses, evictions, size, hit rate)."""
+    hits, misses = _STATS["hits"], _STATS["misses"]
+    lookups = hits + misses
+    return {
+        "hits": hits,
+        "misses": misses,
+        "evictions": _STATS["evictions"],
+        "entries": len(_CACHE),
+        "max_entries": _CACHE_MAX,
+        "hit_rate": round(hits / lookups, 4) if lookups else 0.0,
+    }
+
+
+def reset_stats() -> None:
+    """Zero the counters (used by tests and long-lived diagnostic runs)."""
+    for key in _STATS:
+        _STATS[key] = 0
 
 
 def clear_cache() -> None:

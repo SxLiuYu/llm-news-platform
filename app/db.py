@@ -89,13 +89,25 @@ def _translate(sql: str) -> str:
     return sql.replace("?", "%s")
 
 
+# SQLite raises IntegrityError for every constraint, so the exception type
+# alone says nothing about which one failed. Only these messages mean "the row
+# is already there"; NOT NULL, CHECK and foreign-key violations must still raise.
+_DUPLICATE_MARKERS = ("unique constraint failed", "primary key")
+
+
 def _is_duplicate_error(exc: Exception) -> bool:
-    """True for a primary-key / unique-constraint collision on SQLite or MySQL."""
-    code = getattr(exc, "args", (None,))
-    if isinstance(exc, sqlite3.IntegrityError) or (code and code[0] == 1062):
-        return True
+    """True only for a primary-key / unique-constraint collision.
+
+    SQLite: match the message ("UNIQUE constraint failed: t.id", which also
+    covers a PRIMARY KEY conflict). MySQL: match error 1062 (ER_DUP_ENTRY).
+    Anything else -- NOT NULL, CHECK, foreign key -- returns False so the
+    caller re-raises it.
+    """
+    if not isinstance(exc, sqlite3.IntegrityError):
+        code = getattr(exc, "args", ())
+        return bool(code) and code[0] == 1062
     text = str(exc).lower()
-    return "unique constraint" in text or "duplicate entry" in text
+    return any(marker in text for marker in _DUPLICATE_MARKERS)
 
 
 class Database:

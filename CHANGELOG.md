@@ -335,6 +335,12 @@ All notable changes are documented here. Format follows
   `UNIQUE constraint failed: signal_scores.score_id` on SQLite (and would fail
   under strict constraints elsewhere); it now reuses the existing row. The default
   stays strict, so genuine duplicate-key bugs still surface.
+- Duplicate detection no longer swallows other constraint failures. SQLite
+  raises `IntegrityError` for NOT NULL, CHECK and foreign-key violations too,
+  so treating the whole type as "already inserted" silently dropped those rows
+  with no error and no log line. `_is_duplicate_error` now requires a SQLite
+  message of the form `UNIQUE constraint failed: …` / `PRIMARY KEY`, and keeps
+  MySQL error 1062; every other `IntegrityError` is re-raised.
 
 - 播客音频恢复：dev 的阅读视图此前完全没有 `audio` 字段，前端只能回落请求
   `/api/audio`，而且该接口把直链音频当 HTML 解析。现在视图直接取采集记录

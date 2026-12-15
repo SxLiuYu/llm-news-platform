@@ -237,3 +237,64 @@ def test_health_reports_robots_cache_stats(settings, seeded_db):
 
     robots.clear_cache()
     robots.reset_stats()
+
+
+def test_insert_ignore_duplicate_still_raises_not_null(tmp_path):
+    """NOT NULL violations are not duplicates and must never be swallowed."""
+    import sqlite3
+
+    import pytest
+
+    settings = make_settings(tmp_path, demo_mode=True)
+    db = init_database(settings)
+    with pytest.raises(sqlite3.IntegrityError, match="NOT NULL"):
+        db.insert(
+            "signal_scores",
+            {
+                "score_id": "nn-1",
+                "signal_id": None,  # NOT NULL column
+                "run_id": "run-1",
+                "attempt": 1,
+                "axes": None,
+                "content_type": "model_release",
+                "total": 70,
+                "model": "test",
+                "prompt_version": "test@1",
+                "created_at": now_ms(),
+            },
+            ignore_duplicate=True,
+        )
+    assert db.query("SELECT COUNT(*) AS n FROM signal_scores")[0]["n"] == 0
+
+
+def test_insert_ignore_duplicate_still_raises_check_violation(tmp_path):
+    """A CHECK violation is not a duplicate either."""
+    import sqlite3
+
+    import pytest
+
+    settings = make_settings(tmp_path, demo_mode=True)
+    db = init_database(settings)
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS _t_check (id TEXT PRIMARY KEY, n INTEGER CHECK(n > 0))"
+    )
+    with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+        db.insert("_t_check", {"id": "a", "n": 0}, ignore_duplicate=True)
+
+
+def test_is_duplicate_error_classification():
+    """Only genuine duplicate-key errors are classified as duplicates."""
+    import sqlite3
+
+    from app.db import _is_duplicate_error
+
+    assert _is_duplicate_error(sqlite3.IntegrityError("UNIQUE constraint failed: t.id"))
+    assert _is_duplicate_error(sqlite3.IntegrityError("UNIQUE constraint failed: t.k"))
+    assert _is_duplicate_error(
+        sqlite3.IntegrityError("PRIMARY KEY constraint failed")
+    )
+    assert not _is_duplicate_error(sqlite3.IntegrityError("NOT NULL constraint failed: t.v"))
+    assert not _is_duplicate_error(sqlite3.IntegrityError("CHECK constraint failed: n > 0"))
+    assert not _is_duplicate_error(
+        sqlite3.IntegrityError("FOREIGN KEY constraint failed")
+    )

@@ -1,0 +1,56 @@
+/* 技术 board: summary line under each headline + load-more button.
+   Reuses the timeline row layout; only the pieces Timeline.css does not own
+   live here so Timeline.css stays untouched. */
+.summary {
+  display: -webkit-box;
+  margin: 4px 0 0;
+  overflow: hidden;
+  color: var(--ink-sub, #6f6685);
+  font-size: 12px;
+  line-height: 1.55;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.moreRow {
+  display: flex;
+  justify-content: center;
+  padding: 2px 27px 12px;
+}
+
+.moreBtn {
+  min-height: 36px;
+  padding: 8px 18px;
+  border: 1px solid var(--rule, #e6e0f2);
+  border-radius: 8px;
+  background: var(--reader, #fff);
+  color: var(--ink-sub, #6f6685);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.moreBtn:hover:not(:disabled) {
+  border-color: var(--ink-sub, #6f6685);
+  color: var(--ink, #221d33);
+}
+
+.moreBtn:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+@media (max-width: 900px) {
+  .summary {
+    font-size: 12.5px;
+  }
+
+  .moreRow {
+    padding: 4px 14px 12px;
+  }
+
+  .moreBtn {
+    width: 100%;
+    min-height: 44px;
+  }
+}

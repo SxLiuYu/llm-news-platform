@@ -17,11 +17,15 @@ from .. import glossary, gtranslate, translation_cache
 from ..db import Database
 from ..reader.platforms import clean_summary
 from ..reader.translate import needs_zh
-from ..util import load_json, now_ms
+from ..util import load_json, now_ms, truncate
 
 log = logging.getLogger("localize")
 
 MAX_SUMMARY_CHARS = 1200
+# Must match app.api.SUMMARY_MAX_CHARS / SUMMARY_MIN_CHARS so the boards get a
+# cache hit for the exact summary snippet they render.
+WARM_SUMMARY_CHARS = 600
+WARM_SUMMARY_MIN_CHARS = 8
 
 
 def localize_pending(
@@ -96,19 +100,20 @@ def localize_pending(
 def warm_translation_cache(db: Database, settings: Any, *, limit: int = 800) -> dict[str, Any]:
     """Pre-fill the persistent translation cache for the 技术 / 时间线 boards.
 
-    The boards read titles from the signals table; translating them here keeps
-    each request a pure cache lookup (stable ETag, no wait on Google). Titles
-    that already carry ``analysis.title_zh`` are skipped: the endpoints prefer
-    that stored text and never ask the cache for it. Product summaries are
-    translated by the board refresh itself, right after this step.
+    The boards read titles and one-line summaries from the signals table;
+    translating them here keeps each request a pure cache lookup (stable ETag,
+    no wait on Google). Texts that already carry ``analysis.title_zh`` /
+    ``analysis.summary_zh`` are skipped: the endpoints prefer that stored text
+    and never ask the cache for it. Product summaries are translated by the
+    board refresh itself, right after this step.
     """
     if not getattr(settings, "google_translate", True):
-        return {"titles": 0, "disabled": True}
+        return {"titles": 0, "summaries": 0, "disabled": True}
 
     since = now_ms() - 90 * 86400000
     rows = db.query(
         """
-        SELECT title, analysis FROM signals
+        SELECT title, summary, analysis FROM signals
         WHERE title IS NOT NULL AND title != ''
           AND (content_type IN ('paper', 'article') OR published_at >= ?)
         ORDER BY published_at DESC
@@ -117,28 +122,45 @@ def warm_translation_cache(db: Database, settings: Any, *, limit: int = 800) -> 
         (since, limit),
     )
     titles: list[str] = []
-    seen: set[str] = set()
+    summaries: list[str] = []
+    seen_titles: set[str] = set()
+    seen_summaries: set[str] = set()
     for row in rows:
-        title = str(row.get("title") or "").strip()
-        if not title or title in seen:
-            continue
-        seen.add(title)
         analysis = load_json(row.get("analysis"), {})
-        if isinstance(analysis, dict) and str(analysis.get("title_zh") or "").strip():
+        if not isinstance(analysis, dict):
+            analysis = {}
+        title = str(row.get("title") or "").strip()
+        if title and title not in seen_titles:
+            seen_titles.add(title)
+            if not str(analysis.get("title_zh") or "").strip() and needs_zh(title):
+                titles.append(title)
+        summary = truncate(clean_summary(row.get("summary") or ""), WARM_SUMMARY_CHARS)
+        if len(summary) < WARM_SUMMARY_MIN_CHARS or summary in seen_summaries:
             continue
-        if needs_zh(title):
-            titles.append(title)
-    if not titles:
-        return {"titles": 0}
+        seen_summaries.add(summary)
+        if not str(analysis.get("summary_zh") or "").strip() and needs_zh(summary):
+            summaries.append(summary)
+    if not titles and not summaries:
+        return {"titles": 0, "summaries": 0}
 
     cache_path = settings.data_dir / "translate-cache.json"
-    translated = translation_cache.translate_all(titles, path=cache_path)
+    translated = translation_cache.translate_all(titles + summaries, path=cache_path)
+    title_zh = translated[: len(titles)]
+    summary_zh = translated[len(titles) :]
     # entries that came back unchanged are still settled in the cache; count
     # only the ones that actually gained Chinese text
     translated_ok = sum(
-        1 for text, zh in zip(titles, translated, strict=False) if zh and zh != text
+        1 for text, zh in zip(titles, title_zh, strict=False) if zh and zh != text
     )
-    return {"titles": len(titles), "translated": translated_ok}
+    summaries_ok = sum(
+        1 for text, zh in zip(summaries, summary_zh, strict=False) if zh and zh != text
+    )
+    return {
+        "titles": len(titles),
+        "translated": translated_ok,
+        "summaries": len(summaries),
+        "summaries_translated": summaries_ok,
+    }
 
 
 def post_process_stored_translations(db: Database, settings: Any = None) -> dict[str, Any]:

@@ -5,6 +5,7 @@
  * Everything is rendered as React nodes: no raw HTML and no LLM call. */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
+import { BookmarkButton } from "./BookmarkButton";
 import "./ProductionBoard.css";
 import "./Timeline.css";
 import s from "./InsightsBoard.module.css";
@@ -394,6 +395,17 @@ function BriefRow({ item }: { item: BriefItem }) {
             {item.published_at && <time>{item.published_at}</time>}
           </span>
         )}
+        <BookmarkButton
+          item={{
+            id: item.url || `brief:${item.title}`,
+            title: item.title,
+            title_zh: item.title_zh,
+            url: item.url,
+            source: item.source,
+            date: item.published_at,
+            kind: "brief",
+          }}
+        />
       </div>
       {original && <div className={b.itemOrig}>{original}</div>}
       {item.summary && <p className={b.itemSummary}>{item.summary}</p>}

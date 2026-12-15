@@ -5,7 +5,6 @@ import {
   DELIVERY_CHANNELS,
   SCHEDULES,
   lastLabel,
-  maskKey,
   type DeliveryChannelDef,
   type DeliveryLog,
   type DeliveryState,
@@ -64,6 +63,12 @@ const skillIcon = (
   <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" width="14" height="14" aria-hidden>
     <path d="M10 3.2l1.6 3.5 3.8.5-2.8 2.6.8 3.8-3.4-1.9-3.4 1.9.8-3.8-2.8-2.6 3.8-.5z" />
     <path d="M10 14.6v2.2M7.2 15.6h5.6" opacity="0.6" />
+  </svg>
+);
+const rssIcon = (
+  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" width="14" height="14" aria-hidden>
+    <circle cx="5" cy="15" r="1.3" />
+    <path d="M4 9.4A6.6 6.6 0 0 1 10.6 16M4 4.6A11.4 11.4 0 0 1 15.4 16" />
   </svg>
 );
 const copyIcon = (
@@ -198,7 +203,8 @@ export function PushBoard({ snap }: { snap: SnapshotMeta | null }) {
         return next;
       });
       setLive(true);
-      flash(value ? `已保存 ${def.name} · ${key}` : `${def.name} · ${key} 保持不变`);
+      const field = def.fields.find((f) => f.key === key);
+      flash(value ? `已保存 ${def.name} · ${key}` : field?.secret ? `${def.name} · ${key} 保持不变` : `${def.name} · ${key} 已清空`);
     } catch (err) {
       if (needsToken(err)) setTokenNeeded(true);
       flash(err instanceof Error ? err.message : "保存失败");
@@ -261,6 +267,7 @@ export function PushBoard({ snap }: { snap: SnapshotMeta | null }) {
 
   // the inbound endpoints, from the snapshot when present
   const mcpEndpoint = snap?.mcp?.endpoint ? `${origin()}${snap.mcp.endpoint}` : `${origin()}/mcp`;
+  const rssEndpoint = `${origin()}/rss.xml`;
   const mcpTools = snap?.mcp?.tools ?? [];
   const skill = snap?.skill ?? null;
   const mcp = JSON.stringify(
@@ -379,6 +386,8 @@ export function PushBoard({ snap }: { snap: SnapshotMeta | null }) {
                     const key = `${ch.id}-${f.key}`;
                     const draftKey = `${ch.id}:${f.key}`;
                     const stored = state.config[f.key] ?? "";
+                    // the server only returns a masked snippet for secrets, so
+                    // hidden means bullets and "reveal" shows that masked hint
                     const shown = reveal[key] || !f.secret;
                     const isEditing = draftKey in editing;
                     return (
@@ -403,7 +412,7 @@ export function PushBoard({ snap }: { snap: SnapshotMeta | null }) {
                           />
                         ) : (
                           <code className={s.fValue} title={shown ? stored : "已隐藏"}>
-                            {!stored ? "未配置" : shown ? stored : maskKey(stored)}
+                            {!stored ? "未配置" : shown ? stored : "••••••"}
                           </code>
                         )}
                         <span className={s.fActs}>
@@ -424,8 +433,8 @@ export function PushBoard({ snap }: { snap: SnapshotMeta | null }) {
                                 <button
                                   type="button"
                                   className={s.iconBtn}
-                                  aria-label={shown ? "隐藏密钥" : "显示密钥"}
-                                  title={shown ? "隐藏密钥" : "显示密钥"}
+                                  aria-label={shown ? "隐藏密钥" : "显示已保存片段"}
+                                  title={shown ? "隐藏密钥" : "显示已保存片段"}
                                   onClick={() => setReveal((r) => ({ ...r, [key]: !shown }))}
                                 >
                                   {eye}
@@ -441,7 +450,7 @@ export function PushBoard({ snap }: { snap: SnapshotMeta | null }) {
                               >
                                 {pencilIcon}
                               </button>
-                              {stored && (
+                              {stored && !f.secret && (
                                 <button
                                   type="button"
                                   className={s.iconBtn}
@@ -585,6 +594,39 @@ export function PushBoard({ snap }: { snap: SnapshotMeta | null }) {
                   <li key={sc}>{sc}</li>
                 ))}
               </ul>
+            </article>
+
+            <article className={s.card}>
+              <header className={s.cHead}>
+                <span className={s.mark} style={{ background: "#f26522" }}>
+                  {rssIcon}
+                </span>
+                <span className={s.cName}>
+                  RSS 订阅
+                  <i>RSS 2.0 · 最新 50 条</i>
+                </span>
+                <span className={s.live}>
+                  <i />
+                  可用
+                </span>
+              </header>
+              <p className={s.desc}>把最新资讯以标准 RSS 2.0 输出，加入任意阅读器订阅；包含中文标题与摘要，链接只保留 http/https。</p>
+              <div className={s.fields}>
+                <div className={s.field}>
+                  <span className={s.fLabel}>订阅地址</span>
+                  <code className={s.fValue}>{rssEndpoint}</code>
+                  <span className={s.fActs}>
+                    <button
+                      type="button"
+                      className={s.iconBtn}
+                      aria-label="复制 RSS 地址"
+                      onClick={() => void copy("rss-endpoint", rssEndpoint)}
+                    >
+                      {copied === "rss-endpoint" ? <span className={s.copied}>已复制</span> : copyIcon}
+                    </button>
+                  </span>
+                </div>
+              </div>
             </article>
           </div>
         </section>

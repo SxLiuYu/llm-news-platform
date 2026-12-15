@@ -5,6 +5,7 @@
  * They are never merged into one ranking. */
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
+import { BookmarkButton } from "./BookmarkButton";
 import "./ProductionBoard.css";
 import "./Timeline.css";
 import s from "./InsightsBoard.module.css";
@@ -110,22 +111,24 @@ function GroupColumn({
       </div>
       <div className="product-live-list">
         {items.map((item) => (
-          <a className="product-live-row" href={item.url} {...EXT} key={item.id}>
-            <div className="product-live-title">
-              <strong>{item.name}</strong>
-              {group.key === "projects" && item.stars != null && <span>★ {countText(item.stars)}</span>}
-              {group.key === "spaces" && item.likes != null && <span>♥ {countText(item.likes)}</span>}
-            </div>
-            <p
-              className="product-live-summary"
-              title={
-                item.summary_zh && item.summary_zh !== item.summary
-                  ? item.summary
-                  : undefined
-              }
-            >
-              {item.summary_zh || item.summary || "（没有简介）"}
-            </p>
+          <div className="product-live-row" key={item.id}>
+            <a className="product-live-link" href={item.url} {...EXT}>
+              <div className="product-live-title">
+                <strong>{item.name}</strong>
+                {group.key === "projects" && item.stars != null && <span>★ {countText(item.stars)}</span>}
+                {group.key === "spaces" && item.likes != null && <span>♥ {countText(item.likes)}</span>}
+              </div>
+              <p
+                className="product-live-summary"
+                title={
+                  item.summary_zh && item.summary_zh !== item.summary
+                    ? item.summary
+                    : undefined
+                }
+              >
+                {item.summary_zh || item.summary || "（没有简介）"}
+              </p>
+            </a>
             <div className="product-live-meta">
               {item.company && <span>{item.company}</span>}
               {item.publishedAt && <span>{item.publishedAt}</span>}
@@ -133,8 +136,19 @@ function GroupColumn({
               {(item.tags ?? []).slice(0, 3).map((tag) => (
                 <span key={tag}>{tag}</span>
               ))}
+              <BookmarkButton
+                item={{
+                  id: item.url || `product:${item.id}`,
+                  title: item.name,
+                  title_zh: item.name,
+                  url: item.url,
+                  source: group.source,
+                  date: item.publishedAt,
+                  kind: "product",
+                }}
+              />
             </div>
-          </a>
+          </div>
         ))}
         {!items.length && (
           <div className="industry-rank-empty">

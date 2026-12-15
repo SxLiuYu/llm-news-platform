@@ -23,6 +23,9 @@ const DailyBriefBoard = lazy(() =>
   import("./DailyBriefBoard").then((m) => ({ default: m.DailyBriefBoard })),
 );
 const SearchBoard = lazy(() => import("./SearchBoard").then((m) => ({ default: m.SearchBoard })));
+const FavoritesBoard = lazy(() =>
+  import("./FavoritesBoard").then((m) => ({ default: m.FavoritesBoard })),
+);
 
 /**
  * The app: the sidebar on the left, one board on the right. The menu is flat:
@@ -165,6 +168,8 @@ export function DiscoveryOneApp() {
       <DailyBriefBoard />
     ) : board === "search" ? (
       <SearchBoard />
+    ) : board === "favorites" ? (
+      <FavoritesBoard />
     ) : board === "models" || board === "ranks" || board === "timeline" ? (
       <InsightsBoard page={board} />
     ) : board === "products" ? (

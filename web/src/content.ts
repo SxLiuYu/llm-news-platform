@@ -1,7 +1,7 @@
 /** Every word on the sidebar: the account, the menu, the rolls, the lab queue and the call to action */
 
 export type NavId =
-  | "daily" | "search" | "ov" | "ch" | "insights"
+  | "daily" | "search" | "favorites" | "ov" | "ch" | "insights"
   | "models" | "ranks" | "timeline" | "tech" | "products"
   | "arena" | "src" | "push" | "settings";
 
@@ -53,9 +53,10 @@ export const APP_NAV: NavRow[] = [
   { id: "products", label: "产品", tip: "AI 软件与硬件热榜", yOpen: 360, yRail: 374 },
   { id: "arena", label: "训练场", tip: "模型对战与在线试用", yOpen: 400, yRail: 412 },
   { id: "search", label: "搜索", tip: "全站搜索资讯", yOpen: 440, yRail: 450 },
-  { id: "src", label: "订阅", tip: "订阅的频道与信号源", yOpen: 494, yRail: 488 },
-  { id: "push", label: "推送 & 接口", tip: "推送到外部渠道", yOpen: 534, yRail: 526 },
-  { id: "settings", label: "设置", tip: "模型与偏好", yOpen: 574, yRail: 564 },
+  { id: "favorites", label: "收藏", tip: "本机收藏的条目", yOpen: 480, yRail: 488 },
+  { id: "src", label: "订阅", tip: "订阅的频道与信号源", yOpen: 534, yRail: 526 },
+  { id: "push", label: "推送 & 接口", tip: "推送到外部渠道", yOpen: 574, yRail: 564 },
+  { id: "settings", label: "设置", tip: "模型与偏好", yOpen: 614, yRail: 602 },
 ];
 
 export type BoardPage = "models" | "ranks" | "timeline" | "products";

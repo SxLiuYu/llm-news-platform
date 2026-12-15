@@ -14,11 +14,7 @@ from .brief import build_daily, build_weekly
 from .channels import recompute_channels
 from .config import Settings, get_settings
 from .db import Database, init_database
-from .delivery.digest import build_digest
-from .delivery.email import send_digest as send_email_digest
-from .delivery.errors import DeliveryError
-from .delivery.feishu import send_daily
-from .delivery.webhook import send_digest as send_webhook_digest
+from .delivery import panel as delivery_panel
 from .papers import qualify as qualify_papers
 from .pipeline.collect import collect_all
 from .pipeline.localize import localize_pending, warm_translation_cache
@@ -122,27 +118,14 @@ def run_pipeline(
                 log.warning("data board refresh failed: %s", exc)
                 stats["board_error"] = str(exc)
 
-        if settings.feishu_enabled:
-            try:
-                stats["feishu"] = send_daily(db, settings)
-            except DeliveryError as exc:
-                stats["feishu_error"] = str(exc)
-                log.warning("Feishu delivery failed: %s", exc)
-
-        if settings.webhook_enabled or settings.email_enabled:
-            digest = build_digest(db, settings)
-            if settings.webhook_enabled:
-                try:
-                    stats["webhook"] = send_webhook_digest(settings, digest)
-                except DeliveryError as exc:
-                    stats["webhook_error"] = str(exc)
-                    log.warning("Webhook delivery failed: %s", exc)
-            if settings.email_enabled:
-                try:
-                    stats["email"] = send_email_digest(settings, digest)
-                except DeliveryError as exc:
-                    stats["email_error"] = str(exc)
-                    log.warning("Email delivery failed: %s", exc)
+        # daily delivery follows the panel's delivery_config (falling back to
+        # .env for channels that have no panel row yet) and logs every attempt
+        for result in delivery_panel.send_enabled(db, settings, "daily"):
+            channel = result["channel"]
+            stats[channel] = {"status": result["status"], "detail": result["detail"]}
+            if result["status"] != "ok":
+                stats[f"{channel}_error"] = result["detail"]
+                log.warning("%s delivery failed: %s", channel, result["detail"])
 
         _record_job(db, started, "ok", stats)
         log.info("pipeline done in %.1fs", (now_ms() - started) / 1000)

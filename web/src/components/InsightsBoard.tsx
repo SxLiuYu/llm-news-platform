@@ -7,6 +7,8 @@ import {
 } from "react";
 import { motion } from "motion/react";
 import type { BoardPage } from "../content";
+import { BookmarkButton } from "./BookmarkButton";
+import { ModelCompare } from "./ModelCompare";
 import "./ProductionBoard.css";
 import "./Timeline.css";
 import s from "./InsightsBoard.module.css";
@@ -21,18 +23,23 @@ type Source = {
 };
 type Model = {
   id?: string;
+  rank?: number;
+  slug?: string;
   name: string;
   label?: string;
   variant?: string;
+  tag?: string;
   creator?: string;
   logoDomain?: string;
   logoSrc?: string;
   url: string;
   intelligence: number | null;
   coding?: number | null;
+  math?: number | null;
   speed?: number | null;
   price?: number | null;
   latency?: number | null;
+  context?: string | number | null;
   params?: number | null;
 };
 type ModelBoard = Source & {
@@ -191,19 +198,26 @@ type Products = Source & {
   products?: Product[];
   methodology?: { ordering?: string; ranking?: string };
 };
+type TimelineTopic = { id: string; label?: string; label_zh?: string };
 type TimelineEntry = {
   date: string;
   title: string;
   title_zh?: string;
+  summary?: string;
+  summary_zh?: string;
   url: string;
   source: string;
   kind: "news" | "hf";
   detail?: string;
+  content_type?: string;
+  content_type_label?: string;
+  topics?: TimelineTopic[];
 };
 type Timeline = {
   items: TimelineEntry[];
   count: number;
   days: number;
+  limit?: number;
   generated_at?: string;
 };
 type ModelsBoard = {
@@ -619,35 +633,9 @@ function RanksPage({
   dashboard: Dashboard;
   industry: Industry;
 }) {
-  const [scope, setScope] = useState("overall");
-  const [metric, setMetric] = useState<
-    "intelligence" | "coding" | "speed" | "price" | "latency"
-  >("intelligence");
   const [benchmarkKey, setBenchmarkKey] = useState("swe");
   const [size, setSize] = useState("all");
   const root = dashboard.leaderboard;
-  const board =
-    scope === "overall"
-      ? root
-      : root?.buckets?.find((item) => item.key === scope);
-  const models = useMemo(() => {
-    const list = [...(board?.models ?? [])].filter((item) => {
-      const value = item[metric];
-      return value != null && Number.isFinite(Number(value));
-    });
-    if (scope === "overall")
-      list.sort((a, b) => {
-        const av = Number(a[metric]),
-          bv = Number(b[metric]);
-        if (!Number.isFinite(av)) return 1;
-        if (!Number.isFinite(bv)) return -1;
-        return (
-          (metric === "price" || metric === "latency" ? 1 : -1) * (av - bv)
-        );
-      });
-    return list;
-  }, [board, metric, scope]);
-  const max = Math.max(...models.map((item) => Number(item[metric]) || 0), 1);
   const benchmark =
     industry.benchmarks?.find((item) => item.key === benchmarkKey) ??
     industry.benchmarks?.[0];
@@ -656,106 +644,34 @@ function RanksPage({
       size === "all" ||
       (Number(row.paramsB) >= 0 && Number(row.paramsB) < Number(size)),
   );
-  const metricLabel = (
-    {
-      intelligence: "智能指数",
-      coding: "编码",
-      speed: "速度",
-      price: "价格",
-      latency: "首响",
-    } as const
-  )[metric];
   return (
     <div className="industry-grid is-models">
       <LiveBenchCard board={industry.livebench} />
-      <section className="industry-card" data-brand="aa">
+      <section
+        className="industry-card"
+        data-brand="aa"
+        style={{ gridColumn: "span 12" }}
+      >
         <CardHead
           brand="AA"
           title="Artificial Analysis（固定题库）"
-          note={`厂商跑分聚合，题目不轮换 · 数据更新 ${dateText(root?.updatedAt)}`}
+          note={`厂商跑分聚合，题目不轮换 · ${root?.models?.length ?? 0} 个模型 · 数据更新 ${dateText(root?.updatedAt)}`}
           href={root?.sourceUrl}
-          logo={
-            <HeadLogo
-              src={BOARD_LOGOS.aa}
-              label="AA"
-            />
-          }
+          logo={<HeadLogo src={BOARD_LOGOS.aa} label="AA" />}
         />
-        <div className="industry-control is-compact">
-          <label className="industry-compact-field">
-            <span>范围</span>
-            <select
-              value={scope}
-              onChange={(e) => {
-                const v = e.target.value;
-                setScope(v);
-                if (v !== "overall") setMetric("intelligence");
-              }}
-            >
-              <option value="overall">综合</option>
-              {(root?.buckets ?? []).map((item) => (
-                <option value={item.key} key={item.key}>
-                  {item.label} {item.note}
-                </option>
-              ))}
-            </select>
-          </label>
-          {scope === "overall" && (
-            <label className="industry-compact-field">
-              <span>指标</span>
-              <select
-                value={metric}
-                onChange={(e) => setMetric(e.target.value as typeof metric)}
-              >
-                <option value="intelligence">智能指数</option>
-                <option value="coding">编码</option>
-                <option value="speed">速度</option>
-                <option value="price">价格</option>
-                <option value="latency">首响</option>
-              </select>
-            </label>
-          )}
-          <span className="industry-compact-hint">按{metricLabel}排序</span>
-        </div>
-        <div className="industry-aa-plot">
-          <div className="industry-aa-plot-inner">
-            {models.slice(0, 12).map((model, index) => (
-              <RankRow
-                key={`${model.url}-${model.label || model.name}`}
-                rank={index + 1}
-                href={model.url}
-                logo={<Mark src={model.logoSrc} label={model.creator || "M"} />}
-                title={model.label || model.name}
-                value={
-                  <>
-                    {metric === "price" && model[metric] != null ? "$" : ""}
-                    {numText(model[metric])}
-                    {metric === "speed"
-                      ? " t/s"
-                      : metric === "latency"
-                        ? " s"
-                        : metric === "coding"
-                          ? "%"
-                          : ""}
-                  </>
-                }
-                ratio={(Number(model[metric]) || 0) / max}
-                color={barColor(model.creator || model.name)}
-                meta={`${model.creator || ""} · ${metricLabel}`}
-              />
-            ))}
-            {!models.length && (
-              <div className="industry-rank-empty">该指标暂无评测数据</div>
-            )}
-          </div>
-        </div>
+        <ModelCompare board={root} />
         <div className="industry-card-foot">
           来源：Artificial
-          Analysis。编码指数取 FrontierCode-AA 2.0 与 Terminal-Bench 4.1
-          的平均值；仅有智能指数的模型不参与编码排序。同一厂商共用一种颜色。
+          Analysis。智能指数为综合分（分），编码指数取 FrontierCode-AA 2.0 与 Terminal-Bench 4.1
+          的平均值；仅有智能指数的模型在编码列显示 —。价格为美元（$），速度为 tokens/s，首响为秒（s），上下文为 token
+          数；缺失值均显示 —。小模型、微型子榜来自烘焙快照。同一厂商共用一种颜色。
         </div>
       </section>
-      <section className="industry-card" data-brand="benchmark">
+      <section
+        className="industry-card"
+        data-brand="benchmark"
+        style={{ gridColumn: "span 12" }}
+      >
         <CardHead
           brand="HF"
           title="固定基准（参考）"
@@ -827,11 +743,15 @@ function RanksPage({
 
 /** 时间线: when each model came out, on its own board. */
 function TimelinePage() {
-  const timeline = useApi<Timeline>("/api/insights/timeline");
+  const [limit, setLimit] = useState(60);
+  const timeline = useApi<Timeline>(`/api/insights/timeline?limit=${limit}`);
   const [kind, setKind] = useState<"all" | "news" | "hf">("all");
-  const items = (timeline.data?.items ?? []).filter(
+  const loaded = timeline.data?.items ?? [];
+  const items = loaded.filter(
     (item) => kind === "all" || item.kind === kind,
   );
+  const total = timeline.data?.count ?? 0;
+  const hasMore = loaded.length < total && limit < 200;
   return (
     <div className="industry-grid is-models">
       <section
@@ -842,7 +762,7 @@ function TimelinePage() {
         <CardHead
           brand="新"
           title="模型发布时间线"
-          note={`近 ${timeline.data?.days ?? 60} 天 · 发布报道与 Hugging Face 新模型 · 共 ${timeline.data?.count ?? 0} 条`}
+          note={`近 ${timeline.data?.days ?? 60} 天 · 发布报道与 Hugging Face 新模型 · 共 ${total} 条${loaded.length < total ? `，已加载 ${loaded.length} 条` : ""}`}
         >
           <Tabs
             label="时间线来源"
@@ -856,35 +776,71 @@ function TimelinePage() {
           />
         </CardHead>
         <div className="industry-timeline">
-          {items.slice(0, 40).map((item, index) => (
-            <div
-              className="industry-timeline-row"
-              key={`${item.kind}-${item.date}-${item.url}-${index}`}
-            >
-              <time className="industry-timeline-date">{item.date}</time>
-              <span className="industry-timeline-dot" aria-hidden>
-                <i className={item.kind === "hf" ? "is-hf" : ""} />
-              </span>
-              <div className="industry-timeline-body">
-                <a
-                  href={item.url}
-                  {...EXT}
-                  title={item.title_zh && item.title_zh !== item.title ? item.title : undefined}
-                >
-                  {item.title_zh || item.title}
-                </a>
-                <div className="industry-timeline-meta">
-                  <span
-                    className={`industry-timeline-tag ${item.kind === "hf" ? "is-hf" : ""}`}
+          {items.map((item, index) => {
+            const summary = item.summary_zh || item.summary || "";
+            const originalSummary =
+              item.summary && item.summary !== summary ? item.summary : undefined;
+            return (
+              <div
+                className="industry-timeline-row"
+                key={`${item.kind}-${item.date}-${item.url}-${index}`}
+              >
+                <time className="industry-timeline-date">{item.date}</time>
+                <span className="industry-timeline-dot" aria-hidden>
+                  <i className={item.kind === "hf" ? "is-hf" : ""} />
+                </span>
+                <div className="industry-timeline-body">
+                  <a
+                    href={item.url}
+                    {...EXT}
+                    title={item.title_zh && item.title_zh !== item.title ? item.title : undefined}
                   >
-                    {item.kind === "hf" ? "HF 新模型" : "发布报道"}
-                  </span>
-                  {item.source && <span>{item.source}</span>}
-                  {item.detail && <span>{item.detail}</span>}
+                    {item.title_zh || item.title}
+                  </a>
+                  {summary && (
+                    <p className="industry-timeline-summary" title={originalSummary}>
+                      {summary}
+                    </p>
+                  )}
+                  <div className="industry-timeline-meta">
+                    <span
+                      className={`industry-timeline-tag ${item.kind === "hf" ? "is-hf" : ""}`}
+                    >
+                      {item.kind === "hf" ? "HF 新模型" : "发布报道"}
+                    </span>
+                    {(item.topics ?? []).map((topic) => (
+                      <span className="industry-timeline-topic" key={topic.id}>
+                        {topic.label_zh || topic.label || topic.id}
+                      </span>
+                    ))}
+                    {item.source && <span>{item.source}</span>}
+                    {item.detail && <span>{item.detail}</span>}
+                    <BookmarkButton
+                      item={{
+                        id: item.url || `timeline:${item.title}`,
+                        title: item.title,
+                        title_zh: item.title_zh,
+                        url: item.url,
+                        source: item.source,
+                        date: item.date,
+                        kind: item.kind === "hf" ? "model" : "timeline",
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
+            );
+          })}
+          {hasMore && (
+            <div className="industry-timeline-more">
+              <button
+                type="button"
+                onClick={() => setLimit((value) => Math.min(200, value + 60))}
+              >
+                加载更多
+              </button>
             </div>
-          ))}
+          )}
           {timeline.loading && (
             <div className="industry-rank-empty">时间线加载中…</div>
           )}
@@ -898,8 +854,8 @@ function TimelinePage() {
         </div>
         <div className="industry-card-foot">
           新闻按标题里的「发布 / 推出 / 开源 / 上线」等动词叠加模型关键词筛选并去重，链接指向原文；HF
-          新模型按仓库创建日期排序。时间线只呈现“什么时候出了什么”，评分见「榜单」。英文报道标题为机器翻译，原文在悬停提示里；HF
-          模型名保留原文。
+          新模型按仓库创建日期排序。时间线只呈现“什么时候出了什么”，评分见「榜单」。英文报道标题与摘要为机器翻译，原文在悬停提示里；HF
+          模型名保留原文。点 ☆ 可把条目存到本机收藏。
         </div>
       </section>
     </div>
@@ -910,7 +866,58 @@ function TimelinePage() {
 function ModelsBoardPage() {
   const board = useApi<ModelsBoard>("/api/insights/hf-models");
   const [tab, setTab] = useState<"fresh" | "trending">("fresh");
-  const items = tab === "fresh" ? (board.data?.fresh ?? []) : (board.data?.trending ?? []);
+  const [query, setQuery] = useState("");
+  const [task, setTask] = useState("all");
+  const [sort, setSort] = useState<
+    "default" | "likes" | "downloads" | "created"
+  >("default");
+  const items = useMemo(
+    () =>
+      tab === "fresh"
+        ? (board.data?.fresh ?? [])
+        : (board.data?.trending ?? []),
+    [board.data, tab],
+  );
+  const taskOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of items) {
+      const key = item.task || "other";
+      if (!map.has(key)) map.set(key, item.task_zh || item.task || "其他");
+    }
+    return Array.from(map.entries()).sort((a, b) =>
+      a[1].localeCompare(b[1], "zh-CN"),
+    );
+  }, [items]);
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const activeTask =
+      task !== "all" && taskOptions.some(([key]) => key === task)
+        ? task
+        : "all";
+    const list = items.filter((item) => {
+      if (activeTask !== "all" && (item.task || "other") !== activeTask)
+        return false;
+      if (!q) return true;
+      return [item.repo, item.name, item.owner, item.task, item.task_zh]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(q);
+    });
+    if (sort === "default") return list;
+    return [...list].sort((a, b) => {
+      if (sort === "created")
+        return (b.createdAt || "").localeCompare(a.createdAt || "");
+      if (sort === "likes") return (b.likes ?? 0) - (a.likes ?? 0);
+      return (b.downloads ?? 0) - (a.downloads ?? 0);
+    });
+  }, [items, query, task, taskOptions, sort]);
+  const hasFilter = query.trim() !== "" || task !== "all" || sort !== "default";
+  const resetFilters = () => {
+    setQuery("");
+    setTask("all");
+    setSort("default");
+  };
   return (
     <div className="industry-grid is-ecosystem">
       <section
@@ -929,15 +936,70 @@ function ModelsBoardPage() {
           <Tabs
             label="模型列表"
             value={tab}
-            onChange={setTab}
+            onChange={(next) => {
+              setTab(next);
+              setTask("all");
+            }}
             items={[
               ["fresh", "最新发布"],
               ["trending", "社区热度"],
             ]}
           />
         </div>
+        <div className="industry-control is-compact">
+          <label className="industry-compact-field">
+            <span>任务</span>
+            <select
+              value={task}
+              onChange={(event) => setTask(event.target.value)}
+              aria-label="按任务类型筛选"
+            >
+              <option value="all">全部任务</option>
+              {taskOptions.map(([key, label]) => (
+                <option value={key} key={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="industry-compact-field">
+            <span>排序</span>
+            <select
+              value={sort}
+              onChange={(event) =>
+                setSort(event.target.value as typeof sort)
+              }
+              aria-label="模型排序"
+            >
+              <option value="default">默认顺序</option>
+              <option value="likes">点赞最多</option>
+              <option value="downloads">下载最多</option>
+              <option value="created">最新创建</option>
+            </select>
+          </label>
+          <input
+            className={s.hfSearch}
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="搜索模型名或组织"
+            aria-label="搜索模型名或组织"
+          />
+          {hasFilter && (
+            <button
+              type="button"
+              className={s.hfReset}
+              onClick={resetFilters}
+            >
+              重置
+            </button>
+          )}
+          <span className="industry-compact-hint">
+            显示 {filtered.length} / {items.length} 个
+          </span>
+        </div>
         <div className="industry-platform-list">
-          {items.map((item) => (
+          {filtered.map((item) => (
             <article className="industry-platform-row" key={item.repo}>
               <div className="industry-platform-top">
                 <Mark
@@ -964,9 +1026,13 @@ function ModelsBoardPage() {
           {board.loading && (
             <div className="industry-rank-empty">模型列表加载中…</div>
           )}
-          {!board.loading && !items.length && (
+          {!board.loading && !filtered.length && (
             <div className="industry-rank-empty">
-              {board.error ? `模型列表暂不可用：${board.error}` : "暂无模型"}
+              {board.error
+                ? `模型列表暂不可用：${board.error}`
+                : items.length
+                  ? "当前筛选下没有匹配的模型"
+                  : "暂无模型"}
             </div>
           )}
         </div>

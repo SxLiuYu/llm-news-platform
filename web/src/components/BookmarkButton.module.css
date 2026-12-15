@@ -1,0 +1,69 @@
+/* 收藏按钮：跟随 tokens.css 的浅色/深色变量，放在任意列表卡片里。 */
+.bookmark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: none;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--rule-strong, rgba(17, 17, 17, 0.16));
+  border-radius: 999px;
+  background: var(--reader, #fff);
+  color: var(--ink-sub, #77777c);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color 0.16s ease,
+    color 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.bookmark:hover {
+  border-color: var(--ink, #111);
+  color: var(--ink, #111);
+}
+
+.bookmark:focus-visible {
+  outline: 2px solid var(--accent, #c23e1c);
+  outline-offset: 2px;
+}
+
+.icon {
+  flex: none;
+  display: block;
+}
+
+.icon path {
+  fill: transparent;
+  stroke: currentColor;
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+}
+
+.on {
+  border-color: var(--accent, #c23e1c);
+  background: var(--sel, rgba(242, 84, 45, 0.18));
+  color: var(--accent, #c23e1c);
+}
+
+.on:hover {
+  border-color: var(--accent, #c23e1c);
+  color: var(--accent, #c23e1c);
+}
+
+.on .icon path {
+  fill: currentColor;
+}
+
+@media (max-width: 720px), (pointer: coarse) {
+  .bookmark {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 12px;
+    font-size: 12px;
+  }
+}

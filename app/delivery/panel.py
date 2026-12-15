@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import urllib.error
 import urllib.request
 from typing import Any
 
@@ -16,7 +17,7 @@ from .digest import build_digest
 from .errors import DeliveryError
 
 CHANNELS = ("feishu", "dingtalk", "wecom", "email", "webhook")
-SECRET_KEYS = {"secret", "password", "token", "smtp_password"}
+SECRET_KEYS = {"secret", "password", "token", "smtp_password", "app_secret", "webhook"}
 
 
 def _mask(value: str) -> str:
@@ -104,8 +105,11 @@ def _settings_for(db: Database, settings: Settings, channel: str) -> Settings:
         }
         values = {key: str(value) for key, value in fields.items() if value}
         if cfg.get("smtp_port"):
-            values["smtp_port"] = int(cfg["smtp_port"])
-        return dataclasses.replace(settings, **values)
+            try:
+                values["smtp_port"] = int(cfg["smtp_port"])
+            except (TypeError, ValueError) as exc:
+                raise DeliveryError(f"email smtp_port is not a number: {cfg['smtp_port']!r}") from exc
+        return dataclasses.replace(settings, **values) if values else settings
     return settings
 
 
@@ -143,9 +147,23 @@ def _post_markdown(url: str, digest: dict[str, Any], channel: str, *, secret: st
     )
     try:
         with urllib.request.urlopen(request, timeout=15) as response:
-            return {"status": response.status}
+            status = response.status
+            body = response.read(500).decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")[:300]
+        raise DeliveryError(f"{channel} HTTP {exc.code}: {body}") from exc
     except (OSError, ValueError) as exc:
         raise DeliveryError(f"{channel} request failed: {exc}") from exc
+    try:
+        payload = json.loads(body) if body.strip() else {}
+    except ValueError:
+        payload = {}
+    # DingTalk and WeCom answer HTTP 200 even when they reject the message
+    if isinstance(payload, dict) and payload.get("errcode") not in (None, 0):
+        raise DeliveryError(
+            f"{channel} rejected: errcode={payload.get('errcode')} {payload.get('errmsg') or ''}".strip()
+        )
+    return {"status": status, "body": body}
 
 
 def _dispatch(db: Database, settings: Settings, channel: str, digest: dict[str, Any]) -> dict[str, Any]:
@@ -173,6 +191,8 @@ def send(db: Database, settings: Settings, channel: str, kind: str = "test") -> 
         detail = json.dumps(result, ensure_ascii=False, default=str)[:300]
     except DeliveryError as exc:
         status, detail = "failed", str(exc)[:300]
+    except Exception as exc:  # noqa: BLE001 - a broken config must not take down the caller
+        status, detail = "failed", f"{type(exc).__name__}: {exc}"[:300]
     db.insert(
         "delivery_logs",
         {
@@ -185,6 +205,38 @@ def send(db: Database, settings: Settings, channel: str, kind: str = "test") -> 
         },
     )
     return {"channel": channel, "kind": kind, "status": status, "detail": detail}
+
+
+def _env_enabled(settings: Settings, channel: str) -> bool:
+    if channel == "feishu":
+        return settings.feishu_enabled
+    if channel == "webhook":
+        return settings.webhook_enabled
+    if channel == "email":
+        return settings.email_enabled
+    return False
+
+
+def configured_channels(db: Database, settings: Settings) -> list[str]:
+    """Channels the daily run should send to.
+
+    A row in ``delivery_config`` is authoritative: enabled rows send, disabled
+    rows do not even when ``.env`` still holds credentials. Channels that only
+    exist in ``.env`` (no row yet) keep their old behaviour.
+    """
+    out = []
+    for channel in CHANNELS:
+        row = db.query_one("SELECT enabled FROM delivery_config WHERE channel=?", (channel,))
+        if row is not None:
+            if row["enabled"]:
+                out.append(channel)
+        elif _env_enabled(settings, channel):
+            out.append(channel)
+    return out
+
+
+def send_enabled(db: Database, settings: Settings, kind: str = "daily") -> list[dict[str, Any]]:
+    return [send(db, settings, channel, kind) for channel in configured_channels(db, settings)]
 
 
 def push_enabled(db: Database, settings: Settings) -> list[dict[str, Any]]:

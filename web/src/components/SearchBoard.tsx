@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { motion } from "motion/react";
 import { readableTitle } from "../lib/title";
+import { BookmarkButton } from "./BookmarkButton";
 import "./ProductionBoard.css";
 import "./Timeline.css";
 import layout from "./InsightsBoard.module.css";
@@ -146,6 +147,17 @@ function ResultRow({ signal }: { signal: Signal }) {
             查看原文 ↗
           </a>
         )}
+        <BookmarkButton
+          item={{
+            id: signal.signal_id,
+            title: originalTitle,
+            title_zh: signal.title_zh,
+            url: href || signal.url,
+            source: signal.source?.name,
+            date,
+            kind: signal.content_type || "article",
+          }}
+        />
       </div>
     </article>
   );

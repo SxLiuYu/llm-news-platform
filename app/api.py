@@ -34,6 +34,7 @@ from .onboarding import OnboardingError, ProbeError, probe, run_trial, save_cand
 from .onboarding.agent import record_probe
 from .pipeline.seed import seed_if_empty
 from .query import (
+    content_type_label_zh,
     get_channel,
     get_signal,
     latest_brief,
@@ -43,8 +44,9 @@ from .query import (
     search_signals,
     stats,
 )
-from .taxonomy import load_taxonomy, taxonomy_summary
-from .util import load_json
+from .reader.platforms import clean_summary
+from .taxonomy import load_taxonomy, taxonomy_summary, topic_label_zh
+from .util import load_json, truncate
 
 log = logging.getLogger("api")
 
@@ -55,6 +57,33 @@ def _task_zh(task: str | None) -> str:
     if not key:
         return "新模型"
     return hf_task_zh(key) or key
+
+
+# Board cards show one or two lines; keep payloads small and drop one-liner
+# navigation leftovers ("最新", "Read more") that are not real summaries.
+SUMMARY_MAX_CHARS = 600
+SUMMARY_MIN_CHARS = 8
+
+
+def _entry_summary(raw: Any) -> str:
+    """Feed-cleaned summary snippet; empty when the feed has none (never invented)."""
+    text = truncate(clean_summary(str(raw or "")), SUMMARY_MAX_CHARS)
+    return text if len(text) >= SUMMARY_MIN_CHARS else ""
+
+
+def _topics_zh(raw: Any) -> list[dict[str, Any]]:
+    """Stored topics with the Chinese display label the boards render."""
+    topics = load_json(raw, [])
+    if not isinstance(topics, list):
+        return []
+    out: list[dict[str, Any]] = []
+    for topic in topics:
+        if not isinstance(topic, dict) or not topic.get("id"):
+            continue
+        item = dict(topic)
+        item["label_zh"] = topic_label_zh(str(topic["id"]), topic.get("label"))
+        out.append(item)
+    return out
 
 
 class ProbeRequest(BaseModel):
@@ -762,23 +791,39 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     zh_cache_path = settings.data_dir / "translate-cache.json"
     google_translate = bool(getattr(settings, "google_translate", True))
 
-    def _fill_title_zh(entries: list[dict[str, Any]]) -> None:
-        """Attach ``title_zh``: the stored analysis first, then the shared cache.
+    def _fill_text_zh(entries: list[dict[str, Any]], source_key: str, zh_key: str) -> None:
+        """Attach ``<field>_zh``: the stored analysis first, then the shared cache.
 
-        Misses come back as the source title and are queued for a background
+        Misses come back as the source text and are queued for a background
         translation, so a request never waits on Google and the ETag only moves
         when the cache actually gains Chinese text.
         """
-        unknown = [str(entry.get("title") or "") for entry in entries if not entry.get("title_zh")]
-        if not unknown:
+        wanted: list[str] = []
+        seen: set[str] = set()
+        for entry in entries:
+            text = str(entry.get(source_key) or "").strip()
+            if not text or str(entry.get(zh_key) or "").strip():
+                continue
+            if text not in seen:
+                seen.add(text)
+                wanted.append(text)
+        if not wanted:
             return
         translated = translation_cache.translate_cached(
-            unknown, path=zh_cache_path, enabled=google_translate
+            wanted, path=zh_cache_path, enabled=google_translate
         )
-        by_title = dict(zip(unknown, translated, strict=False))
+        by_text = dict(zip(wanted, translated, strict=False))
         for entry in entries:
-            if not entry.get("title_zh"):
-                entry["title_zh"] = by_title.get(str(entry.get("title") or "")) or entry.get("title") or ""
+            if str(entry.get(zh_key) or "").strip():
+                continue
+            text = str(entry.get(source_key) or "").strip()
+            entry[zh_key] = (by_text.get(text) or text) if text else ""
+
+    def _fill_title_zh(entries: list[dict[str, Any]]) -> None:
+        _fill_text_zh(entries, "title", "title_zh")
+
+    def _fill_summary_zh(entries: list[dict[str, Any]]) -> None:
+        _fill_text_zh(entries, "summary", "summary_zh")
 
     def _titles_zh(titles: list[str]) -> dict[str, str]:
         """Chinese titles from stored analysis first, then the shared cache."""
@@ -970,7 +1015,11 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     threading.Thread(target=_warm_hf, daemon=True).start()
 
     @app.get("/api/insights/timeline")
-    def insights_timeline(request: Request, days: int = Query(default=60, ge=1, le=365)) -> Response:
+    def insights_timeline(
+        request: Request,
+        days: int = Query(default=60, ge=1, le=365),
+        limit: int = Query(default=60, ge=1, le=200),
+    ) -> Response:
         release_re = re.compile(
             r"(发布|推出|上线|开源|公布|亮相|登场|is live|goes live|now live|now available|"
             r"open.?sourc|release|launch|introduc|unveil|announc|ships?)",
@@ -986,7 +1035,8 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         noise_re = re.compile(
             r"([？?]|如何|为何|为什么|是否|会不会|解读|盘点|综述|榜单|排行|评测|对比|教程|指南|"
             r"呼吁|警告|担忧|认为|表示|称|发布会|财报|股价|融资|裁员|立法|监管|"
-            r"复盘|观察|思考|谁在|partnership|explorer|hackathon|kaggle|likely)",
+            r"复盘|观察|思考|谁在|partnership|explorer|hackathon|kaggle|likely|"
+            r"早报|晨报|晚报|夜读|午报|早知道|一周要闻)",
             re.I,
         )
         family_re = re.compile(
@@ -999,8 +1049,8 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         cutoff_date = datetime.fromtimestamp(cutoff, tz=timezone.utc).strftime("%Y-%m-%d")
         rows = db.query(
             """
-            SELECT s.title, s.url, s.published_at, s.analysis,
-                   COALESCE(src.name, s.source_id) AS source
+            SELECT s.title, s.url, s.published_at, s.content_type, s.summary,
+                   s.topics, s.analysis, COALESCE(src.name, s.source_id) AS source
             FROM signals s
             LEFT JOIN sources src ON src.source_id = s.source_id
             WHERE s.published_at >= ?
@@ -1039,16 +1089,26 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                 continue
             seen_days.setdefault(key, []).append(day)
             analysis = load_json(row.get("analysis"), {})
-            stored_zh = str(analysis.get("title_zh") or "").strip() if isinstance(analysis, dict) else ""
+            if not isinstance(analysis, dict):
+                analysis = {}
+            stored_zh = str(analysis.get("title_zh") or "").strip()
+            summary = _entry_summary(row.get("summary"))
+            stored_summary_zh = str(analysis.get("summary_zh") or "").strip() if summary else ""
+            content_type = str(row.get("content_type") or "article")
             items.append(
                 {
                     "date": date,
                     "title": title,
                     "title_zh": stored_zh,
+                    "summary": summary,
+                    "summary_zh": truncate(stored_summary_zh, SUMMARY_MAX_CHARS) if summary else "",
                     "url": row.get("url") or "",
                     "source": row.get("source") or "",
                     "kind": "news",
                     "detail": "",
+                    "content_type": content_type,
+                    "content_type_label": content_type_label_zh(content_type),
+                    "topics": _topics_zh(row.get("topics")),
                 }
             )
         try:
@@ -1097,15 +1157,18 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         items.extend(picked)
         board = load_board(settings) or {}
         items.sort(key=lambda it: (it.get("date") or "", it.get("kind") != "hf"), reverse=True)
-        top = items[:60]
+        top = items[:limit]
         # HF entries are repository names and stay as published; news headlines
         # get a Chinese title while the original remains in ``title``
-        _fill_title_zh([item for item in top if item["kind"] == "news"])
+        news_top = [item for item in top if item["kind"] == "news"]
+        _fill_title_zh(news_top)
+        _fill_summary_zh(news_top)
         return cached_json(
             {
                 "items": top,
                 "count": len(items),
                 "days": days,
+                "limit": limit,
                 "generated_at": board.get("generatedAt") or "",
             },
             request,
@@ -1181,17 +1244,28 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
         paperswithcode task pages come in as content_type='paper' but are not
         papers, so they are dropped by URL. Technical articles are article
-        signals whose title carries a technical term.
+        signals whose title carries a technical term; English terms need ASCII
+        word boundaries ("fragile" and "leverage" are not RAG), digests and
+        event/ad blurbs are dropped, and duplicate titles are counted once.
         """
         tech_re = re.compile(
-            r"(训练|推理|微调|量化|蒸馏|架构|框架|部署|算力|芯片|GPU|开源|智能体|多模态|"
-            r"上下文|注意力|Transformer|MoE|RAG|向量|评测|基准|数据集|agent|benchmark)",
+            r"(训练|推理|微调|量化|蒸馏|架构|框架|算力|芯片|开源|智能体|多模态|"
+            r"上下文|注意力|向量|评测|基准|数据集|"
+            r"(?<![A-Za-z])(?:GPUs?|MoE|RAG|Transformers?|Agents?|Agentic|"
+            r"Benchmarks?|Benchmarking|LLMs?)(?![A-Za-z]))",
+            re.I,
+        )
+        tech_noise_re = re.compile(
+            r"(早知道|早报|晨报|晚报|夜读|午报|周报|一周要闻|精选[｜|]|"
+            r"报名|招募|购票|门票|优惠券|限时优惠|折扣|抽奖|有奖|招聘|诚聘|内推|"
+            r"招商|展位|赞助|webinar|register now|tickets?|coupons?|discount|"
+            r"sponsored|hiring)",
             re.I,
         )
         rows = db.query(
             """
-            SELECT s.title, s.url, s.published_at, s.content_type, s.analysis,
-                   COALESCE(src.name, s.source_id) AS source
+            SELECT s.title, s.url, s.published_at, s.content_type, s.summary,
+                   s.topics, s.analysis, COALESCE(src.name, s.source_id) AS source
             FROM signals s
             LEFT JOIN sources src ON src.source_id = s.source_id
             WHERE s.content_type IN ('paper', 'article')
@@ -1200,34 +1274,65 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             LIMIT 1500
             """
         )
-        papers: list[dict[str, Any]] = []
-        articles: list[dict[str, Any]] = []
-        for row in rows:
-            title = str(row.get("title") or "").strip()
-            if not title:
-                continue
+
+        def build_entry(row: dict[str, Any]) -> dict[str, Any]:
             stamp = int(row["published_at"])
             if stamp > 10_000_000_000:
                 stamp //= 1000
             analysis = load_json(row.get("analysis"), {})
-            stored_zh = str(analysis.get("title_zh") or "").strip() if isinstance(analysis, dict) else ""
-            entry = {
+            if not isinstance(analysis, dict):
+                analysis = {}
+            title = str(row.get("title") or "").strip()
+            stored_zh = str(analysis.get("title_zh") or "").strip()
+            summary = _entry_summary(row.get("summary"))
+            stored_summary_zh = str(analysis.get("summary_zh") or "").strip() if summary else ""
+            content_type = str(row.get("content_type") or "article")
+            return {
                 "date": datetime.fromtimestamp(stamp, tz=timezone.utc).strftime("%Y-%m-%d"),
                 "title": title,
                 "title_zh": stored_zh,
+                "summary": summary,
+                "summary_zh": truncate(stored_summary_zh, SUMMARY_MAX_CHARS) if summary else "",
                 "url": row.get("url") or "",
                 "source": row.get("source") or "",
+                "content_type": content_type,
+                "content_type_label": content_type_label_zh(content_type),
+                "topics": _topics_zh(row.get("topics")),
             }
+
+        papers: list[dict[str, Any]] = []
+        articles: list[dict[str, Any]] = []
+        paper_total = 0
+        article_total = 0
+        seen_papers: set[str] = set()
+        seen_articles: set[str] = set()
+        for row in rows:
+            title = str(row.get("title") or "").strip()
+            if not title:
+                continue
+            key = re.sub(r"\s+", " ", title.lower())
             if row.get("content_type") == "paper":
+                if key in seen_papers:
+                    continue
+                seen_papers.add(key)
+                paper_total += 1
                 if len(papers) < limit:
-                    papers.append(entry)
-            elif tech_re.search(title) and len(articles) < limit:
-                articles.append(entry)
+                    papers.append(build_entry(row))
+            elif tech_re.search(title) and not tech_noise_re.search(title):
+                if key in seen_articles:
+                    continue
+                seen_articles.add(key)
+                article_total += 1
+                if len(articles) < limit:
+                    articles.append(build_entry(row))
         _fill_title_zh(papers + articles)
+        _fill_summary_zh(papers + articles)
         return cached_json(
             {
                 "papers": papers,
                 "articles": articles,
+                "totals": {"papers": paper_total, "articles": article_total},
+                "limit": limit,
                 "generated_at": max(
                     (entry["date"] for entry in papers + articles), default=""
                 ),
@@ -1453,6 +1558,27 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     @app.get("/api/industry-board")
     def board_data() -> Response:
         return serve_data("board")
+
+    @app.api_route("/rss.xml", methods=["GET", "HEAD"])
+    def rss_feed(request: Request, limit: int = Query(default=50, ge=1, le=100)) -> Response:
+        from . import rss
+
+        body = rss.build_feed(db, settings, limit=limit, site_url=str(request.base_url).rstrip("/"))
+        etag = rss.feed_etag(body)
+        headers = {"ETag": etag, "Cache-Control": "public, max-age=600"}
+        if request.headers.get("if-none-match") == etag:
+            return Response(status_code=304, headers=headers)
+        if request.method == "HEAD":
+            return Response(
+                status_code=200,
+                media_type="application/rss+xml; charset=utf-8",
+                headers=headers,
+            )
+        return Response(
+            content=body.encode("utf-8"),
+            media_type="application/rss+xml; charset=utf-8",
+            headers=headers,
+        )
 
     index = settings.site_dir / "app" / "index.html"
     if index.is_file():

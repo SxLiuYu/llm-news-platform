@@ -7,6 +7,7 @@ import {
 } from "react";
 import { motion } from "motion/react";
 import type { BoardPage } from "../content";
+import { dayStamp, groupEntriesByDay } from "../lib/modelTimeline";
 import { BookmarkButton } from "./BookmarkButton";
 import { ModelCompare } from "./ModelCompare";
 import "./ProductionBoard.css";
@@ -869,21 +870,8 @@ function TimelinePage() {
 function ModelTimelineCard({ days = 60 }: { days?: number }) {
   const timeline = useApi<Timeline>(`/api/insights/timeline?days=${days}&limit=60`);
   const items = timeline.data?.items ?? [];
-  const groups = useMemo(() => {
-    const byDate = new Map<string, TimelineEntry[]>();
-    for (const item of items) {
-      const list = byDate.get(item.date) ?? [];
-      list.push(item);
-      byDate.set(item.date, list);
-    }
-    // newest day first: the API already returns items newest-first
-    return Array.from(byDate.entries());
-  }, [items]);
-  const today = useMemo(() => {
-    const now = new Date();
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-  }, []);
+  const groups = useMemo(() => groupEntriesByDay(items), [items]);
+  const today = useMemo(() => dayStamp(new Date()), []);
   return (
     <section
       className="industry-card"

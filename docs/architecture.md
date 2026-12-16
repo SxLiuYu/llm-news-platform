@@ -128,3 +128,4 @@ SQLite 模式只能单机。工作台是 `site/app` 的静态资源，由 API �
 - **规则优先、LLM 可选**：打标结果可解释、可离线复现；LLM 只做增强，失败不阻塞。
 - **接入写接口与 MCP 分离**：agent 能读，不能替你加源。
 - **不实现阅读器/账号/评论**：与“治理层 + 接入层”的定位保持一致。
+- **robots 缓存指标放 `/api/health`，不引入 Prometheus 客户端**：采集、doctor 与保存检查共用的 robots.txt 缓存只在进程内记 hits / misses / evictions / entries / hit_rate，通过 `GET /api/health` 的 `robots_cache` 字段暴露（`scope=collection`）。单实例部署没有 metrics 栈，为 5 个计数器加一个客户端依赖不划算；接入抓取层后可直接从同一处计数器导出。onboarding 探测故意每次重取 robots.txt，不计入命中率。

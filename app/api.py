@@ -272,19 +272,95 @@ def mcp_openapi(tools: list[dict[str, Any]]) -> dict[str, Any]:
                 "x-mcp-tool": name,
             }
         }
-    return {"paths": paths}
+    return paths
+
+
+def _ts_type(schema: Any) -> str:
+    """Translate the small JSON Schema subset our MCP tools use into TypeScript."""
+    if not isinstance(schema, dict):
+        return "unknown"
+    enum = schema.get("enum")
+    if isinstance(enum, list) and enum:
+        return " | ".join(json.dumps(value) for value in enum)
+    kind = schema.get("type")
+    if kind == "string":
+        return "string"
+    if kind in {"integer", "number"}:
+        return "number"
+    if kind == "boolean":
+        return "boolean"
+    if kind == "array":
+        return f"Array<{_ts_type(schema.get('items') or {})}>"
+    if kind == "object":
+        props = schema.get("properties") or {}
+        if not props:
+            return "Record<string, unknown>"
+        required = set(schema.get("required") or [])
+        fields = []
+        for key, value in props.items():
+            optional = "" if key in required else "?"
+            fields.append(f"{json.dumps(key)}{optional}: {_ts_type(value)}")
+        return "{ " + "; ".join(fields) + " }"
+    return "unknown"
+
+
+def mcp_typescript(tools: list[dict[str, Any]]) -> str:
+    """TypeScript declarations for the MCP tools, derived from tool_definitions().
+
+    Same single source as ``mcp_openapi()``, so the frontend can import typed
+    tool names and arguments without a hand-written copy going stale.
+    """
+    names: list[str] = []
+    arguments: list[str] = []
+    for tool in tools:
+        name = str(tool.get("name") or "").strip()
+        if not name:
+            continue
+        names.append(name)
+        schema = tool.get("inputSchema") or {"type": "object", "properties": {}}
+        arguments.append(f"  {json.dumps(name)}: {_ts_type(schema)};")
+    lines = [
+        "// Generated from app.mcp_server.tool_definitions() by scripts/gen-mcp-types.py.",
+        "// Do not edit by hand; run `python scripts/gen-mcp-types.py` after changing a tool.",
+        "",
+        "export type McpToolName = " + " | ".join(json.dumps(name) for name in names) + ";",
+        "",
+        "export interface McpToolArguments {",
+        *arguments,
+        "}",
+        "",
+        "export interface McpToolDefinition {",
+        "  name: McpToolName;",
+        "  description: string;",
+        "  inputSchema: Record<string, unknown>;",
+        "}",
+        "",
+        "export type McpToolCall = {",
+        "  [K in McpToolName]: {",
+        '    jsonrpc: "2.0";',
+        "    id: string | number;",
+        '    method: "tools/call";',
+        "    params: { name: K; arguments: McpToolArguments[K] };",
+        "  };",
+        "}[McpToolName];",
+        "",
+    ]
+    return "\n".join(lines)
 
 
 def _install_openapi(app: Any, tools: list[dict[str, Any]]) -> None:
-    """Extend FastAPI's generated spec with one path per MCP tool."""
-    original = app.openapi
+    """Serve /openapi.json with one extra path per MCP tool.
+
+    Wraps FastAPI's own schema builder instead of reading or writing its
+    private ``openapi_schema`` cache. Each call returns a fresh mapping, so
+    repeated requests cannot accumulate duplicate updates.
+    """
+    base_openapi = app.openapi
 
     def openapi() -> dict[str, Any]:
-        if not app.openapi_schema:
-            schema = original()
-            schema.setdefault("paths", {}).update(mcp_openapi(tools)["paths"])
-            app.openapi_schema = schema
-        return app.openapi_schema
+        schema = base_openapi()
+        paths = {**schema.get("paths", {}), **mcp_openapi(tools)}
+        return {**schema, "paths": paths}
 
     app.openapi = openapi
 

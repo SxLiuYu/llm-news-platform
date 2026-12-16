@@ -1,6 +1,21 @@
 /* Model release timeline (ModelsPage, third card). Scoped to .industry-timeline
    so it cannot leak into the other industry cards. Colors come from the app
    tokens (--ink / --ink-sub / --rule) so the card follows the light/dark theme. */
+
+/* Shared accent palette for both model timelines: .industry-timeline (时间线
+   board) and .model-axis (模型 board). Keep the values here, not in each rule. */
+.industry-timeline,
+.model-axis {
+  --tl-accent: #7a5cf0;
+  --tl-accent-soft: rgba(122, 92, 240, 0.16);
+  --tl-accent-halo: rgba(122, 92, 240, 0.18);
+  --tl-accent-text: #8f73ff;
+  --tl-hf: #2a9fc4;
+  --tl-hf-soft: rgba(42, 159, 196, 0.16);
+  --tl-hf-halo: rgba(42, 159, 196, 0.18);
+  --tl-hf-text: #3fb4d8;
+}
+
 .industry-timeline {
   display: grid;
   gap: 0;
@@ -40,20 +55,30 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: #7a5cf0;
-  box-shadow: 0 0 0 4px rgba(122, 92, 240, 0.18);
+  box-shadow: 0 0 0 4px var(--tl-accent-halo);
 }
 
 .industry-timeline-dot i.is-hf {
-  background: #2a9fc4;
-  box-shadow: 0 0 0 4px rgba(42, 159, 196, 0.18);
+  box-shadow: 0 0 0 4px var(--tl-hf-halo);
 }
 
-.industry-timeline-body {
+.industry-timeline-dot i,
+.model-axis-dot {
+  background: var(--tl-accent);
+}
+
+.industry-timeline-dot i.is-hf,
+.model-axis-dot.is-hf {
+  background: var(--tl-hf);
+}
+
+.industry-timeline-body,
+.model-axis-body {
   min-width: 0;
 }
 
-.industry-timeline-body a {
+.industry-timeline-body a,
+.model-axis-body a {
   display: block;
   color: var(--ink, #221d33);
   font-size: 13.5px;
@@ -61,8 +86,9 @@
   line-height: 1.45;
 }
 
-.industry-timeline-body a:hover {
-  color: #8f73ff;
+.industry-timeline-body a:hover,
+.model-axis-body a:hover {
+  color: var(--tl-accent-text);
   text-decoration: underline;
 }
 
@@ -75,7 +101,8 @@
   word-break: break-word;
 }
 
-.industry-timeline-summary {
+.industry-timeline-summary,
+.model-axis-summary {
   display: -webkit-box;
   margin: 4px 0 0;
   overflow: hidden;
@@ -84,6 +111,10 @@
   line-height: 1.55;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+.model-axis-summary {
+  margin-top: 3px;
 }
 
 .industry-timeline-topic {
@@ -114,7 +145,8 @@
   color: var(--ink, #221d33);
 }
 
-.industry-timeline-meta {
+.industry-timeline-meta,
+.model-axis-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -124,17 +156,19 @@
   font-size: 11px;
 }
 
-.industry-timeline-tag {
+.industry-timeline-tag,
+.model-axis-tag {
   padding: 1px 7px;
   border-radius: 999px;
-  background: rgba(122, 92, 240, 0.16);
-  color: #8f73ff;
+  background: var(--tl-accent-soft);
+  color: var(--tl-accent-text);
   font-weight: 700;
 }
 
-.industry-timeline-tag.is-hf {
-  background: rgba(42, 159, 196, 0.16);
-  color: #3fb4d8;
+.industry-timeline-tag.is-hf,
+.model-axis-tag.is-hf {
+  background: var(--tl-hf-soft);
+  color: var(--tl-hf-text);
 }
 
 @media (max-width: 720px) {
@@ -149,7 +183,8 @@
 }
 
 @media (max-width: 900px) {
-  .industry-timeline-summary {
+  .industry-timeline-summary,
+  .model-axis-summary {
     font-size: 12.5px;
   }
 
@@ -292,7 +327,8 @@
     grid-template-columns: 70px 14px minmax(0, 1fr);
     gap: 8px;
   }
-  .industry-timeline-body a {
+  .industry-timeline-body a,
+  .model-axis-body a {
     padding: 12px 0;
     margin: -12px 0;
     font-size: 13px;
@@ -390,8 +426,8 @@
 .model-axis-now {
   padding: 1px 7px;
   border-radius: 999px;
-  background: rgba(122, 92, 240, 0.16);
-  color: #8f73ff;
+  background: var(--tl-accent-soft);
+  color: var(--tl-accent-text);
   font-size: 10.5px;
   font-weight: 700;
 }
@@ -421,75 +457,14 @@
   height: 8px;
   margin-top: 6px;
   border-radius: 50%;
-  background: #7a5cf0;
-}
-
-.model-axis-dot.is-hf {
-  background: #2a9fc4;
-}
-
-.model-axis-body {
-  min-width: 0;
 }
 
 .model-axis-body a {
-  display: block;
-  color: var(--ink, #221d33);
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1.45;
   text-decoration: none;
-}
-
-.model-axis-body a:hover {
-  color: #8f73ff;
-  text-decoration: underline;
-}
-
-.model-axis-summary {
-  display: -webkit-box;
-  margin: 3px 0 0;
-  overflow: hidden;
-  color: var(--ink-sub, #6f6685);
-  font-size: 12px;
-  line-height: 1.55;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.model-axis-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 3px;
-  color: var(--ink-sub, #8b959d);
-  font-size: 11px;
-}
-
-.model-axis-tag {
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: rgba(122, 92, 240, 0.16);
-  color: #8f73ff;
-  font-weight: 700;
-}
-
-.model-axis-tag.is-hf {
-  background: rgba(42, 159, 196, 0.16);
-  color: #3fb4d8;
 }
 
 @media (max-width: 900px) {
   .model-axis {
     padding: 4px 14px 14px;
-  }
-  .model-axis-body a {
-    padding: 10px 0;
-    margin: -10px 0;
-    font-size: 13px;
-  }
-  .model-axis-summary {
-    font-size: 12.5px;
   }
 }

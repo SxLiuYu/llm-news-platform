@@ -8,13 +8,13 @@ same. Timestamps are integer milliseconds since the Unix epoch.
 from __future__ import annotations
 
 import sqlite3
-import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator, Sequence
 from urllib.parse import unquote, urlparse
 
 from .config import ROOT
+from .util import now_ms
 
 SCHEMA_PATH = ROOT / "sql" / "schema.sql"
 SCHEMA_VERSION = "5"
@@ -111,6 +111,18 @@ def _is_duplicate_error(exc: Exception) -> bool:
     return any(marker in text for marker in _DUPLICATE_MARKERS)
 
 
+def _is_duplicate_column_error(exc: Exception) -> bool:
+    """True only for ``ALTER TABLE ADD COLUMN`` on a column that already exists.
+
+    SQLite says "duplicate column name: x"; MySQL uses error 1060 (ER_DUP_FIELDNAME).
+    Matching only these keeps other ALTER failures from being recorded as applied.
+    """
+    code = getattr(exc, "args", ())
+    if code and code[0] == 1060:
+        return True
+    return "duplicate column" in str(exc).lower()
+
+
 def _applied_migrations(db: "Database") -> set[str]:
     rows = db.query(
         "SELECT key_name FROM schema_meta WHERE key_name LIKE 'migration:%'"
@@ -137,13 +149,12 @@ def apply_migrations(db: "Database") -> list[str]:
         try:
             db.execute(sql)
         except Exception as exc:  # the column is already there
-            text = str(exc).lower()
-            if "duplicate" not in text:
+            if not _is_duplicate_column_error(exc):
                 raise
         db.upsert(
             "schema_meta",
             {"key_name": f"migration:{migration_id}"},
-            {"value_text": str(int(time.time() * 1000))},
+            {"value_text": str(now_ms())},
         )
         applied.append(migration_id)
     return applied

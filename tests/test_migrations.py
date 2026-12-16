@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import sqlite3
+
+import pytest
+
 from app import db as db_module
 from app.db import MIGRATIONS, apply_migrations, init_database
 from tests.conftest import make_settings
@@ -37,9 +41,18 @@ def test_a_real_failure_stops_the_startup(tmp_path, monkeypatch):
 
     broken = MIGRATIONS + (("no_such_table", "x", "TEXT"),)
     monkeypatch.setattr(db_module, "MIGRATIONS", broken)
-    try:
+    with pytest.raises(Exception, match="no_such_table|no such table"):
         apply_migrations(db)
-    except Exception as exc:  # sqlite: "no such table"
-        assert "no_such_table" in str(exc).lower() or "no such table" in str(exc).lower()
-    else:
-        raise AssertionError("a broken migration must not be swallowed")
+
+
+def test_a_duplicate_message_that_is_not_a_duplicate_column_raises(tmp_path, monkeypatch):
+    """A MySQL-style duplicate *entry* error must not be read as 'column exists'."""
+    db = init_database(make_settings(tmp_path))
+    db.execute("DELETE FROM schema_meta WHERE key_name LIKE 'migration:%'")
+
+    def boom(sql, *args):
+        raise sqlite3.OperationalError("Duplicate entry '1' for key 'PRIMARY'")
+
+    monkeypatch.setattr(db, "execute", boom)
+    with pytest.raises(sqlite3.OperationalError):
+        apply_migrations(db)

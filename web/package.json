@@ -10,7 +10,7 @@
     "prebuild": "node scripts/sync-boards.mjs",
     "singlefile": "npm run build && node scripts/singlefile.mjs",
     "lint": "oxlint",
-    "test": "node --test tests/modelTimeline.test.ts",
+    "test": "node --test tests/modelTimeline.test.ts tests/leaderboard.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {

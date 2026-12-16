@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { formatRank, isDomesticCreator } from "../lib/leaderboard";
 import styles from "./ModelCompare.module.css";
 
 export type AaModel = {
@@ -574,6 +575,7 @@ export function ModelCompare({ board }: { board?: AaBoard }) {
   const [creator, setCreator] = useState("all");
   const [contextFilter, setContextFilter] = useState("all");
   const [priceFilter, setPriceFilter] = useState("all");
+  const [domesticOnly, setDomesticOnly] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
 
   const activeBoard = useMemo(
@@ -609,6 +611,10 @@ export function ModelCompare({ board }: { board?: AaBoard }) {
     () => baseModels.some((model) => numeric(model.price) != null),
     [baseModels],
   );
+  const domesticCount = useMemo(
+    () => baseModels.filter((model) => isDomesticCreator(model.creator)).length,
+    [baseModels],
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -631,6 +637,7 @@ export function ModelCompare({ board }: { board?: AaBoard }) {
       }
       if (creator !== "all" && (model.creator || "").trim() !== creator)
         return false;
+      if (domesticOnly && !isDomesticCreator(model.creator)) return false;
       if (minContext != null) {
         const tokens = contextTokens(model.context);
         if (tokens == null || tokens < minContext) return false;
@@ -646,7 +653,7 @@ export function ModelCompare({ board }: { board?: AaBoard }) {
       }
       return true;
     });
-  }, [baseModels, query, creator, contextFilter, priceFilter]);
+  }, [baseModels, query, creator, contextFilter, priceFilter, domesticOnly]);
 
   const sorted = useMemo(() => {
     const list = [...filtered];
@@ -706,13 +713,15 @@ export function ModelCompare({ board }: { board?: AaBoard }) {
     query.trim() !== "" ||
     creator !== "all" ||
     contextFilter !== "all" ||
-    priceFilter !== "all";
+    priceFilter !== "all" ||
+    domesticOnly;
 
   const resetFilters = () => {
     setQuery("");
     setCreator("all");
     setContextFilter("all");
     setPriceFilter("all");
+    setDomesticOnly(false);
   };
 
   const changeScope = (next: string) => {
@@ -722,6 +731,7 @@ export function ModelCompare({ board }: { board?: AaBoard }) {
     setCreator("all");
     setContextFilter("all");
     setPriceFilter("all");
+    setDomesticOnly(false);
   };
 
   const sortBy = (key: SortKey) => {
@@ -764,6 +774,21 @@ export function ModelCompare({ board }: { board?: AaBoard }) {
 
   return (
     <>
+      <div className={styles.quickFilters} role="group" aria-label="快捷筛选">
+        <button
+          type="button"
+          className={`${styles.filterPill} ${domesticOnly ? styles.filterPillOn : ""}`}
+          aria-pressed={domesticOnly}
+          onClick={() => setDomesticOnly((value) => !value)}
+        >
+          国产模型
+        </button>
+        <span className={styles.filterNote}>
+          {domesticOnly
+            ? `国产模型 ${sorted.length} / ${baseModels.length} 个`
+            : `全部 ${baseModels.length} 个模型 · 国产 ${domesticCount} 个`}
+        </span>
+      </div>
       <div className="industry-control is-compact">
         <label className="industry-compact-field">
           <span>范围</span>
@@ -1049,7 +1074,9 @@ export function ModelCompare({ board }: { board?: AaBoard }) {
                         title={atLimit ? "最多对比 4 个模型" : undefined}
                       />
                     </td>
-                    <td className={styles.rankCell}>{index + 1}</td>
+                    <td className={styles.rankCell} title="原始榜名次">
+                      {formatRank(model.rank ?? index + 1)}
+                    </td>
                     <td className={styles.modelCell}>
                       <div className={styles.modelWrap}>
                         <ModelLogo
@@ -1098,6 +1125,16 @@ export function ModelCompare({ board }: { board?: AaBoard }) {
         selected={selected}
         onToggle={toggleCompare}
       />
+
+      <details className={styles.notes}>
+        <summary>口径与价格说明</summary>
+        <ul>
+          <li>智能指数为 AA 综合分；编码指数取 FrontierCode-AA 2.0 与 Terminal-Bench 4.1 的平均值，缺失值显示 —。</li>
+          <li>价格单位为美元 / 百万 token，价格不参与排名；缺失价格的模型仍保留原始名次。</li>
+          <li>筛选和排序不会改变模型的原始榜名次；“国产模型”按厂商归属筛选。</li>
+          <li>小模型、微型子榜来自烘焙快照；同一厂商共用一种颜色。</li>
+        </ul>
+      </details>
     </>
   );
 }

@@ -8,6 +8,7 @@ import {
 import { motion } from "motion/react";
 import type { BoardPage } from "../content";
 import { buildTimelineDays, dayStamp } from "../lib/modelTimeline";
+import { isDomesticCreator } from "../lib/leaderboard";
 import { BookmarkButton } from "./BookmarkButton";
 import { ModelCompare } from "./ModelCompare";
 import "./ProductionBoard.css";
@@ -530,16 +531,10 @@ function barColor(entity?: string) {
  */
 function LiveBenchCard({ board }: { board?: LiveBench }) {
   const [suite, setSuite] = useState("overall");
+  const [domesticOnly, setDomesticOnly] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const suites = board?.suites ?? [];
   const current = suites.find((item) => item.key === suite);
-  const rows = (board?.rows ?? [])
-    .filter((row) => {
-      const value = suite === "overall" ? row.value : row.scores?.[suite];
-      return value != null && value !== "" && Number.isFinite(Number(value));
-    })
-    .sort((a, b) => Number(suite === "overall" ? b.value : b.scores?.[suite]) - Number(suite === "overall" ? a.value : a.scores?.[suite]));
-  const max = Math.max(...rows.map((row) => Number(suite === "overall" ? row.value : row.scores?.[suite])), 1);
-  const totalTasks = suites.reduce((sum, item) => sum + (item.tasks ?? 0), 0);
   const creator = (name: string) =>
     name.startsWith("claude") ? "Anthropic"
     : name.startsWith("gpt") || name.startsWith("o") ? "OpenAI"
@@ -550,9 +545,22 @@ function LiveBenchCard({ board }: { board?: LiveBench }) {
     : name.startsWith("glm") ? "Z.ai"
     : name.startsWith("minimax") ? "MiniMax"
     : name.split("-")[0];
+  const allRows = (board?.rows ?? [])
+    .filter((row) => {
+      const value = suite === "overall" ? row.value : row.scores?.[suite];
+      return value != null && value !== "" && Number.isFinite(Number(value));
+    })
+    .sort((a, b) => Number(suite === "overall" ? b.value : b.scores?.[suite]) - Number(suite === "overall" ? a.value : a.scores?.[suite]));
+  const domesticCount = allRows.filter((row) => isDomesticCreator(creator(row.name))).length;
+  const rows = domesticOnly
+    ? allRows.filter((row) => isDomesticCreator(creator(row.name)))
+    : allRows;
+  const visibleRows = showAll ? rows : rows.slice(0, 20);
+  const max = Math.max(...rows.map((row) => Number(suite === "overall" ? row.value : row.scores?.[suite])), 1);
+  const totalTasks = suites.reduce((sum, item) => sum + (item.tasks ?? 0), 0);
   if (!board?.rows?.length) {
     return (
-      <section className="industry-card" data-brand="livebench" style={{ gridColumn: "span 12" }}>
+      <section id="lb" className="industry-card" data-brand="livebench" style={{ gridColumn: "span 12" }}>
         <CardHead brand="LB" title="LiveBench 2.0" note="题目定期更换的模型榜单" />
         <div className="industry-rank-empty">
           {board?.error ? `LiveBench 暂不可用：${board.error}` : "LiveBench 尚未采集，等待下一次定时刷新"}
@@ -561,11 +569,11 @@ function LiveBenchCard({ board }: { board?: LiveBench }) {
     );
   }
   return (
-    <section className="industry-card" data-brand="livebench" style={{ gridColumn: "span 12" }}>
+    <section id="lb" className="industry-card" data-brand="livebench" style={{ gridColumn: "span 12" }}>
       <CardHead
         brand="LB"
         title="LiveBench 2.0"
-        note={`题目更新于 ${board.release ?? "—"} · ${suites.length} 个类别 · 共 ${totalTasks} 道题 · ${rows.length} 个模型`}
+        note={`题目更新于 ${board.release ?? "—"} · ${suites.length} 个类别 · 共 ${totalTasks} 道题 · ${allRows.length} 个模型`}
         href={board.sourceUrl}
       >
         <Tabs
@@ -597,15 +605,39 @@ function LiveBenchCard({ board }: { board?: LiveBench }) {
         ) : null}
         {board.error ? <span className="is-error">{board.error}</span> : null}
       </div>
+      <div className={s.rankQuick}>
+        <button
+          type="button"
+          className={`${s.rankPill} ${domesticOnly ? s.rankPillOn : ""}`}
+          aria-pressed={domesticOnly}
+          onClick={() => setDomesticOnly((value) => !value)}
+        >
+          国产模型
+        </button>
+        <span className={s.rankNote}>
+          {domesticOnly
+            ? `国产模型 ${rows.length} / ${allRows.length} 个`
+            : `全部 ${allRows.length} 个模型 · 国产 ${domesticCount} 个`}
+        </span>
+        {rows.length > 20 && (
+          <button
+            type="button"
+            className={s.rankMore}
+            onClick={() => setShowAll((value) => !value)}
+          >
+            {showAll ? "收起" : `显示全部 ${rows.length} 个`}
+          </button>
+        )}
+      </div>
       <div className="industry-aa-plot">
         <div className="industry-aa-plot-inner">
-          {rows.slice(0, 20).map((row, index) => {
+          {visibleRows.map((row, index) => {
             const org = creator(row.name);
             const value = suite === "overall" ? row.value : row.scores?.[suite];
             return (
               <RankRow
                 key={`${suite}-${row.modelId || row.name}`}
-                rank={index + 1}
+                rank={row.rank ?? index + 1}
                 href={row.url || board.sourceUrl || ""}
                 logo={<Mark label={org} />}
                 title={row.name}
@@ -645,10 +677,40 @@ function RanksPage({
       size === "all" ||
       (Number(row.paramsB) >= 0 && Number(row.paramsB) < Number(size)),
   );
+  const updated = dateText(
+    root?.updatedAt || industry.livebench?.updatedAt || benchmark?.updatedAt || industry.generatedAt,
+  );
   return (
     <div className="industry-grid is-models">
+      <section
+        className={`industry-card ${s.rankHero}`}
+        data-brand="ranks-head"
+        style={{ gridColumn: "span 12" }}
+      >
+        <div className={s.rankHeroTop}>
+          <div>
+            <span className={s.rankKicker}>模型榜</span>
+            <h1 className={s.rankTitle}>大模型排行榜</h1>
+            <p className={s.rankLead}>
+              只采信第三方实测与公开榜单：LiveBench 2.0 换题榜、Artificial Analysis 固定题库、SWE-bench / HLE 参考基准。价格不参与排名。
+            </p>
+          </div>
+          <div className={s.rankHeroMeta}>
+            <span>3 个榜单</span>
+            <span>LiveBench {industry.livebench?.rows?.length ?? 0} 个模型</span>
+            <span>AA {root?.models?.length ?? 0} 个模型</span>
+            {updated && <span>更新 {updated}</span>}
+          </div>
+        </div>
+        <nav className={s.rankJumps} aria-label="榜单跳转">
+          <a href="#lb">LiveBench 2.0</a>
+          <a href="#aa">AA 综合榜</a>
+          <a href="#bench">固定基准</a>
+        </nav>
+      </section>
       <LiveBenchCard board={industry.livebench} />
       <section
+        id="aa"
         className="industry-card"
         data-brand="aa"
         style={{ gridColumn: "span 12" }}
@@ -669,6 +731,7 @@ function RanksPage({
         </div>
       </section>
       <section
+        id="bench"
         className="industry-card"
         data-brand="benchmark"
         style={{ gridColumn: "span 12" }}
@@ -736,6 +799,31 @@ function RanksPage({
         </div>
         <div className="industry-card-foot">
           分数保留发布方原始口径；参数未知的模型仅在“全部”筛选中展示。
+        </div>
+      </section>
+      <section
+        className="industry-card"
+        data-brand="ranks-guide"
+        style={{ gridColumn: "span 12" }}
+      >
+        <CardHead brand="读" title="如何看这张榜" note="口径与使用说明" />
+        <div className={s.guideGrid}>
+          <div className={s.guideItem}>
+            <strong>LiveBench 2.0</strong>
+            <p>每次发布换一套新题，适合看模型在当前新题上的能力；综合分按官方权重计算，未测项记 0 分。</p>
+          </div>
+          <div className={s.guideItem}>
+            <strong>AA 固定题库</strong>
+            <p>题目固定、厂商跑分聚合，适合横向看能力与价格；小模型、微型子榜来自烘焙快照。</p>
+          </div>
+          <div className={s.guideItem}>
+            <strong>SWE-bench / HLE</strong>
+            <p>固定参考基准，分数保留发布方原始口径；参数未知的模型只在“全部”筛选中出现。</p>
+          </div>
+          <div className={s.guideItem}>
+            <strong>怎么读</strong>
+            <p>分差约 3 分内，换一组评测可能换位；价格不参与排序；筛选和排序不改变原始名次。</p>
+          </div>
         </div>
       </section>
     </div>

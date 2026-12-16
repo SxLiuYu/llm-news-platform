@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dayStamp, groupEntriesByDay } from "../src/lib/modelTimeline.ts";
+import { buildTimelineDays, dayStamp, groupEntriesByDay } from "../src/lib/modelTimeline.ts";
 
 type Entry = { date: string; title: string; kind: "news" | "hf" };
 
@@ -29,4 +29,21 @@ test("an empty feed produces no day groups", () => {
 test("dayStamp pads month and day in local time", () => {
   assert.equal(dayStamp(new Date(2026, 0, 5, 23, 59)), "2026-01-05");
   assert.equal(dayStamp(new Date(2026, 11, 16, 0, 0)), "2026-12-16");
+});
+
+test("buildTimelineDays badges only the matching day as 今天", () => {
+  const items: Entry[] = [
+    { date: "2026-12-16", title: "A", kind: "news" },
+    { date: "2026-12-15", title: "B", kind: "hf" },
+  ];
+  const days = buildTimelineDays(items, "2026-12-16");
+  assert.deepEqual(
+    days.map((day) => [day.date, day.isToday]),
+    [
+      ["2026-12-16", true],
+      ["2026-12-15", false],
+    ],
+  );
+  assert.equal(days[0].entries[0].title, "A");
+  assert.ok(buildTimelineDays(items, "2026-12-17").every((day) => !day.isToday));
 });

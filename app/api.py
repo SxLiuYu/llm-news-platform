@@ -126,6 +126,54 @@ def _readme_intro(markdown: str, limit: int = HF_INTRO_MAX_CHARS) -> str:
     return ""
 
 
+# repo -> (expires_at, intro): model cards change rarely, so a 6 h TTL keeps
+# the timeline fast; an empty result (no README / no prose) is retried after
+# 10 min instead of hammering HF on every page load.
+_HF_DESC_CACHE: dict[str, tuple[float, str]] = {}
+_HF_DESC_TTL = 6 * 3600
+_HF_DESC_RETRY = 600
+_HF_DESC_MAX = 256
+_HF_DESC_LOCK = threading.Lock()
+
+
+def _hf_readme_intro(repo: str, *, now: float | None = None) -> str:
+    """First prose paragraph of a model card README, cached per repo."""
+    now = time.time() if now is None else now
+    with _HF_DESC_LOCK:
+        cached = _HF_DESC_CACHE.get(repo)
+        if cached and now < cached[0]:
+            return cached[1]
+    endpoint = (os.environ.get("HF_ENDPOINT") or "https://huggingface.co").rstrip("/")
+    request = urllib.request.Request(
+        f"{endpoint}/{repo}/raw/main/README.md",
+        headers={"User-Agent": "Discovery-One/1.0"},
+    )
+    intro = ""
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            intro = _readme_intro(response.read().decode("utf-8", "replace"))
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+        log.debug("HF README unavailable for %s: %s", repo, exc)
+    with _HF_DESC_LOCK:
+        if len(_HF_DESC_CACHE) >= _HF_DESC_MAX and repo not in _HF_DESC_CACHE:
+            oldest = min(_HF_DESC_CACHE, key=lambda key: _HF_DESC_CACHE[key][0])
+            _HF_DESC_CACHE.pop(oldest, None)
+        _HF_DESC_CACHE[repo] = (now + (_HF_DESC_TTL if intro else _HF_DESC_RETRY), intro)
+    return intro
+
+
+def _fill_hf_intros(entries: list[dict[str, Any]]) -> None:
+    """Attach a README intro to HF entries, fetched in parallel on cache misses."""
+    if not entries:
+        return
+    repos = [str(entry.get("title") or "") for entry in entries]
+    workers = min(8, len(entries))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        intros = list(pool.map(_hf_readme_intro, repos))
+    for entry, intro in zip(entries, intros, strict=True):
+        entry["summary"] = intro
+
+
 def _topics_zh(raw: Any) -> list[dict[str, Any]]:
     """Stored topics with the Chinese display label the boards render."""
     topics = load_json(raw, [])
@@ -987,13 +1035,6 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     # verb and a model-ish token and no opinion/interview phrasing; otherwise
     # "某总裁呼吁加速立法" and "发布会回顾" slip in.
     _hf_recent_cache: dict[str, Any] = {"at": 0.0, "rows": []}
-    # repo -> (expires_at, intro): model cards change rarely, so a 6 h TTL
-    # keeps the timeline fast; an empty result (no README / no prose) is
-    # retried after 10 min instead of hammering HF on every page load.
-    _hf_desc_cache: dict[str, tuple[float, str]] = {}
-    _HF_DESC_TTL = 6 * 3600
-    _HF_DESC_RETRY = 600
-    _HF_DESC_MAX = 256
     zh_cache_path = settings.data_dir / "translate-cache.json"
     google_translate = bool(getattr(settings, "google_translate", True))
 
@@ -1258,40 +1299,6 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             )
         _hf_recent_cache.update(at=time.time(), rows=rows)
         return rows
-
-    def _hf_readme_intro(repo: str) -> str:
-        """First prose paragraph of a model card README, cached per repo."""
-        now = time.time()
-        cached = _hf_desc_cache.get(repo)
-        if cached and now < cached[0]:
-            return cached[1]
-        endpoint = (os.environ.get("HF_ENDPOINT") or "https://huggingface.co").rstrip("/")
-        request = urllib.request.Request(
-            f"{endpoint}/{repo}/raw/main/README.md",
-            headers={"User-Agent": "Discovery-One/1.0"},
-        )
-        intro = ""
-        try:
-            with urllib.request.urlopen(request, timeout=8) as response:
-                intro = _readme_intro(response.read().decode("utf-8", "replace"))
-        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
-            log.debug("HF README unavailable for %s: %s", repo, exc)
-        if len(_hf_desc_cache) >= _HF_DESC_MAX and repo not in _hf_desc_cache:
-            oldest = min(_hf_desc_cache, key=lambda key: _hf_desc_cache[key][0])
-            _hf_desc_cache.pop(oldest, None)
-        _hf_desc_cache[repo] = (now + (_HF_DESC_TTL if intro else _HF_DESC_RETRY), intro)
-        return intro
-
-    def _fill_hf_intros(entries: list[dict[str, Any]]) -> None:
-        """Attach a README intro to HF entries, fetched in parallel on cache misses."""
-        if not entries:
-            return
-        repos = [str(entry.get("title") or "") for entry in entries]
-        workers = min(6, len(entries))
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            intros = list(pool.map(_hf_readme_intro, repos))
-        for entry, intro in zip(entries, intros, strict=True):
-            entry["summary"] = intro
 
     def _warm_hf() -> None:
         """Fill the HF cache at startup so the first 模型 / 时间线 open is fast."""

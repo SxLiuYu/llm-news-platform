@@ -7,7 +7,7 @@ import {
 } from "react";
 import { motion } from "motion/react";
 import type { BoardPage } from "../content";
-import { dayStamp, groupEntriesByDay } from "../lib/modelTimeline";
+import { buildTimelineDays, dayStamp } from "../lib/modelTimeline";
 import { BookmarkButton } from "./BookmarkButton";
 import { ModelCompare } from "./ModelCompare";
 import "./ProductionBoard.css";
@@ -869,8 +869,8 @@ function TimelinePage() {
 function ModelTimelineCard({ days = 60 }: { days?: number }) {
   const timeline = useApi<Timeline>(`/api/insights/timeline?days=${days}&limit=60`);
   const items = timeline.data?.items ?? [];
-  const groups = useMemo(() => groupEntriesByDay(items), [items]);
   const today = useMemo(() => dayStamp(new Date()), []);
+  const groups = useMemo(() => buildTimelineDays(items, today), [items, today]);
   return (
     <section
       className="industry-card"
@@ -883,8 +883,7 @@ function ModelTimelineCard({ days = 60 }: { days?: number }) {
         note={`今天在最上方，向下回溯近 ${timeline.data?.days ?? days} 天 · 共 ${timeline.data?.count ?? 0} 条`}
       />
       <ol className="model-axis">
-        {groups.map(([date, entries]) => {
-          const isToday = date === today;
+        {groups.map(({ date, entries, isToday }) => {
           return (
             <li className="model-axis-day" key={date}>
               <div className="model-axis-day-head">

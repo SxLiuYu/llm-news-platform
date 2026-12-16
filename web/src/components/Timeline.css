@@ -467,4 +467,8 @@
   .model-axis {
     padding: 4px 14px 14px;
   }
+  .model-axis-body a {
+    padding: 10px 0;
+    margin: -10px 0;
+  }
 }

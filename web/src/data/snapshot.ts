@@ -6,6 +6,7 @@
 import type { Article, CatId } from "../articles";
 import type { Channel } from "../channels";
 import type { MarketId } from "../daily";
+import type { McpToolName } from "../lib/mcpTools.generated";
 import type { TencentMarket } from "../lib/tencent";
 import type { ChannelIntro, Source, SourceGroup } from "../sources";
 import { readableTitle } from "../lib/title";
@@ -87,7 +88,7 @@ export type Snapshot = {
       last?: { kind: string | null; status: string | null; detail: string | null; created_at: number | null } | null;
     }[];
   };
-  mcp: { endpoint: string; tools: { name: string; desc: string }[] };
+  mcp: { endpoint: string; tools: { name: McpToolName; desc: string }[] };
   skill: { name: string; version: string; endpoint: string; scopes: string[]; manifest: string };
   /** quotes and minute series baked for the static mirror, when the API is absent */
   stocks?: Partial<Record<MarketId, TencentMarket>>;

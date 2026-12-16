@@ -18,3 +18,21 @@ export function dayStamp(now: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
+
+export type TimelineDay<T extends { date: string }> = {
+  date: string;
+  entries: T[];
+  isToday: boolean;
+};
+
+/** Day groups plus the 今天 flag the ModelTimelineCard renders on the newest day. */
+export function buildTimelineDays<T extends { date: string }>(
+  entries: readonly T[],
+  today: string,
+): TimelineDay<T>[] {
+  return groupEntriesByDay(entries).map(([date, dayEntries]) => ({
+    date,
+    entries: dayEntries,
+    isToday: date === today,
+  }));
+}

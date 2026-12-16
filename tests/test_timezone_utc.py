@@ -10,11 +10,9 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
-
-from app.brief import day_key
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -36,32 +34,42 @@ def _run_utc(code: str) -> str:
     return result.stdout.strip()
 
 
-def test_next_run_uses_settings_zone_under_tz_utc(tmp_path):
-    """A 08:00 Asia/Shanghai schedule is 00:00 UTC, not 08:00 UTC."""
+def test_next_run_uses_settings_zone_under_tz_utc():
+    """Without an explicit ``now``, next_run still schedules in settings.tz under TZ=UTC."""
     code = (
         "from datetime import datetime\n"
-        "from zoneinfo import ZoneInfo\n"
         "from app.schedule import next_run\n"
-        "now = datetime(2026, 11, 24, 9, 0, tzinfo=ZoneInfo('Asia/Shanghai'))\n"
-        "nxt = next_run('0 8 * * *', 'Asia/Shanghai', now=now)\n"
+        "started = datetime.now().astimezone()\n"
+        "nxt = next_run('0 8 * * *', 'Asia/Shanghai')\n"
+        "print(started.isoformat())\n"
         "print(nxt.isoformat())\n"
     )
-    out = _run_utc(code)
-    assert out == "2026-11-25T08:00:00+08:00"
-    # the same instant expressed in UTC is the previous day at 00:00
-    assert datetime.fromisoformat(out).astimezone(ZoneInfo("UTC")).isoformat() == (
-        "2026-11-25T00:00:00+00:00"
-    )
+    started_text, nxt_text = _run_utc(code).splitlines()
+    started = datetime.fromisoformat(started_text)
+    nxt = datetime.fromisoformat(nxt_text)
+    assert started.utcoffset() == timedelta(0), "the child must actually run in UTC"
+    assert nxt.utcoffset() == timedelta(hours=8), "next_run must return a Shanghai-aware time"
+    assert (nxt.hour, nxt.minute, nxt.second) == (8, 0, 0)
+    # 08:00 Shanghai is 00:00 UTC, not 08:00 UTC
+    assert nxt.astimezone(ZoneInfo("UTC")).hour == 0
+    assert timedelta(0) < nxt - started <= timedelta(hours=25)
 
 
 def test_day_key_uses_settings_zone_under_tz_utc():
-    """17:00 UTC is already the next day in Shanghai; the day key must say so."""
+    """Under TZ=UTC, day_key still follows the zone it is given, not the system."""
     # 2026-11-24 17:00 UTC == 2026-11-25 01:00 Asia/Shanghai
     stamp_ms = int(
         datetime(2026, 11, 24, 17, 0, tzinfo=ZoneInfo("UTC")).timestamp() * 1000
     )
-    assert day_key(stamp_ms, "Asia/Shanghai") == "2026-11-25"
-    assert day_key(stamp_ms, "UTC") == "2026-11-24"
+    code = (
+        "from app.brief import day_key\n"
+        f"stamp_ms = {stamp_ms}\n"
+        "print(day_key(stamp_ms, 'Asia/Shanghai'))\n"
+        "print(day_key(stamp_ms, 'UTC'))\n"
+    )
+    shanghai, utc = _run_utc(code).splitlines()
+    assert shanghai == "2026-11-25"
+    assert utc == "2026-11-24"
 
 
 def test_snapshot_date_follows_settings_tz_under_tz_utc(tmp_path):

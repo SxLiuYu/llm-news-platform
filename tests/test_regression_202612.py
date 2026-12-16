@@ -1,11 +1,14 @@
 """Regression tests for the Dec 2026 health audit fixes.
 
 Coverage:
-- prompt version upgrade triggers re-scoring
-- demo scoring uses distinct run_ids
-- robots cache stays bounded and reports hit/miss counters
+- prompt version upgrade triggers re-scoring, and the version covers the user-message template
+- demo scoring uses distinct run_ids, and a replayed run reuses its score rows
+- `Database.insert(ignore_duplicate=True)` is idempotent on a repeated key while
+  NOT NULL / CHECK violations still raise
+- robots cache stays bounded and reports hit/miss/eviction counters, exposed on /api/health
 - since parameter parsing handles seconds/milliseconds
-- daily payload avoids N+1 queries
+- daily payload batches scored types, and the daily endpoint's query count does not grow with items
+- the OpenAPI spec lists every MCP tool and those documented paths are callable
 """
 
 from __future__ import annotations

@@ -1522,6 +1522,25 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             return Response(status_code=202)
         return JSONResponse(result)
 
+    # The OpenAPI fragment documents one path per MCP tool. They are real
+    # endpoints, not just documentation: same JSON-RPC body as /mcp, with the
+    # tool name filled in from the path when the caller leaves it out.
+    @app.post("/mcp/tools/{tool}", include_in_schema=False)
+    async def mcp_tool(tool: str, request: Request) -> Response:
+        try:
+            payload = await request.json()
+        except ValueError:
+            return JSONResponse(
+                {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}},
+                status_code=400,
+            )
+        if isinstance(payload, dict) and isinstance(payload.get("params"), dict):
+            payload["params"].setdefault("name", tool)
+        result = handle_payload(payload, db, settings)
+        if result is None:
+            return Response(status_code=202)
+        return JSONResponse(result)
+
     # Serve the built workbench from the same origin as /api, so its write
     # endpoints work without a proxy (the site dir only hosts the workbench).
     data_cache: dict[str, dict[str, Any]] = {}

@@ -409,3 +409,20 @@ def test_openapi_lists_every_mcp_tool(settings, seeded_db):
     # a new tool shows up without touching the generator
     extra = mcp_openapi([{"name": "brand_new", "description": "d", "inputSchema": {"type": "object"}}])
     assert "brand_new" in str(extra)
+
+
+def test_mcp_tool_path_is_callable(settings, seeded_db):
+    """The documented /mcp/tools/<name> paths must be real endpoints, not 404s."""
+    from fastapi.testclient import TestClient
+
+    from app.api import create_app
+
+    client = TestClient(create_app(settings, database=seeded_db))
+    response = client.post(
+        "/mcp/tools/stats",
+        json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"arguments": {}}},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body.get("id") == 1, "the JSON-RPC id must come back unchanged"
+    assert "result" in body, f"the tool call should succeed: {body}"

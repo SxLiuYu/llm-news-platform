@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 from fastapi.testclient import TestClient
 
 from app.api import create_app
@@ -580,7 +582,7 @@ def test_drop_cap_span_does_not_split_the_first_word():
 def test_essay_ai_summary_falls_back_to_the_summary(seeded_db, settings):
     row = _row(seeded_db)
     analysis = {"summary_zh": "模型发布了新版本。它在推理和工具调用上更强。价格保持不变。"}
-    row = {**row, "analysis": __import__("json").dumps(analysis, ensure_ascii=False)}
+    row = {**row, "analysis": json.dumps(analysis, ensure_ascii=False)}
     blocks = [{"t": "p", "text": "A paragraph long enough to keep the body."}]
     view = build_view(row, blocks, cat="article", source={"name": "OpenAI News", "config": {}}, settings=settings)
     assert view["ai"]["points"]

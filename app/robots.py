@@ -18,10 +18,10 @@ from urllib.parse import urlsplit
 from .config import Settings
 from .fetch import FetchError, safe_get
 
-_CACHE_TTL_SECONDS = 86400
+CACHE_TTL_SECONDS = 86400
 # Bounded LRU cache: a long-running worker that sees many hosts must not grow
 # its robots cache without limit.
-_CACHE_MAX = 1024
+CACHE_MAX = 1024
 _CACHE: OrderedDict[str, tuple[float, str | None]] = OrderedDict()
 # Lookup counters since process start: a high miss rate means the TTL or the
 # cache bound is too small for the number of hosts a worker visits. Exposed on
@@ -40,7 +40,7 @@ def _cache_get(origin: str, now: float) -> tuple[bool, str | None]:
         _STATS["misses"] += 1
         return False, None
     stamp, text = entry
-    if now - stamp >= _CACHE_TTL_SECONDS:
+    if now - stamp >= CACHE_TTL_SECONDS:
         _CACHE.pop(origin, None)
         _STATS["misses"] += 1
         return False, None
@@ -52,7 +52,7 @@ def _cache_get(origin: str, now: float) -> tuple[bool, str | None]:
 def _cache_put(origin: str, now: float, text: str | None) -> None:
     _CACHE[origin] = (now, text)
     _CACHE.move_to_end(origin)
-    while len(_CACHE) > _CACHE_MAX:
+    while len(_CACHE) > CACHE_MAX:
         _CACHE.popitem(last=False)
         _STATS["evictions"] += 1
 
@@ -178,7 +178,7 @@ def cache_stats() -> dict[str, int | float]:
         "misses": misses,
         "evictions": _STATS["evictions"],
         "entries": len(_CACHE),
-        "max_entries": _CACHE_MAX,
+        "max_entries": CACHE_MAX,
         "hit_rate": round(hits / lookups, 4) if lookups else 0.0,
         "scope": "collection",
     }

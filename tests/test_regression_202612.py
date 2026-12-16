@@ -13,10 +13,11 @@ Coverage:
 
 from __future__ import annotations
 
+import json
+
 from app.db import init_database
 from app.pipeline.seed import seed_demo
 from app.query import _parse_since
-from app.robots import _CACHE, _CACHE_MAX, robots_text
 from app.scoring import rubric, score
 from app.util import now_ms
 from tests.conftest import make_settings
@@ -68,13 +69,18 @@ def test_demo_scoring_uses_distinct_run_ids(tmp_path):
 
 
 def test_robots_cache_stays_bounded(settings):
-    """The robots cache evicts old entries when it exceeds _CACHE_MAX."""
-    _CACHE.clear()
-    for i in range(_CACHE_MAX + 100):
+    """The robots cache evicts old entries when it exceeds its configured bound."""
+    from app import robots
+
+    robots.clear_cache()
+    robots.reset_stats()
+    bound = robots.cache_stats()["max_entries"]
+    for i in range(bound + 100):
         origin = f"https://site{i}.example"
-        robots_text(origin, settings)
-    assert len(_CACHE) <= _CACHE_MAX, "cache grew beyond limit"
-    assert "https://site0.example" not in _CACHE, "oldest entry should be evicted"
+        robots.robots_text(origin, settings)
+    stats = robots.cache_stats()
+    assert stats["entries"] == bound, "cache grew beyond limit"
+    assert stats["evictions"] == 100, "the oldest 100 entries should be evicted"
 
 
 def test_since_handles_seconds_and_milliseconds(settings):
@@ -176,10 +182,14 @@ def test_demo_scoring_replay_keeps_score_rows_unique(tmp_path, monkeypatch):
     assert not dupes, f"score_id must stay unique, got {dupes}"
 
 
-def test_robots_cache_stats_track_hits_misses_and_ttl(settings):
+def test_robots_cache_stats_track_hits_misses_and_ttl(settings, monkeypatch):
     """Hit rate is observable: a second lookup is a hit, an expired entry a miss."""
+    from types import SimpleNamespace
+
     from app import robots
 
+    clock = [1_000_000.0]
+    monkeypatch.setattr(robots, "time", SimpleNamespace(time=lambda: clock[0]))
     robots.clear_cache()
     robots.reset_stats()
     origin = "https://stats.example"
@@ -191,9 +201,8 @@ def test_robots_cache_stats_track_hits_misses_and_ttl(settings):
     assert stats["hit_rate"] == 0.5
     assert stats["entries"] == 1
 
-    # age the entry past the TTL: the next lookup must count as a miss again
-    stamp, text = robots._CACHE[origin]
-    robots._CACHE[origin] = (stamp - robots._CACHE_TTL_SECONDS, text)
+    # advance the clock past the TTL: the next lookup must count as a miss again
+    clock[0] += robots.CACHE_TTL_SECONDS
     robots.robots_text(origin, settings)
     stats = robots.cache_stats()
     assert stats["misses"] == 2
@@ -209,11 +218,11 @@ def test_robots_cache_stats_count_evictions(settings):
 
     robots.clear_cache()
     robots.reset_stats()
-    for i in range(robots._CACHE_MAX + 3):
+    for i in range(robots.CACHE_MAX + 3):
         robots.robots_text(f"https://evict{i}.example", settings)
     stats = robots.cache_stats()
     assert stats["evictions"] == 3
-    assert stats["entries"] == robots._CACHE_MAX
+    assert stats["entries"] == robots.CACHE_MAX
 
     robots.clear_cache()
     robots.reset_stats()
@@ -235,7 +244,7 @@ def test_health_reports_robots_cache_stats(settings, seeded_db):
     assert stats["misses"] == 1
     assert stats["hits"] == 0
     assert stats["entries"] == 1
-    assert stats["max_entries"] == robots._CACHE_MAX
+    assert stats["max_entries"] == robots.CACHE_MAX
     assert set(stats) == {
         "hits",
         "misses",
@@ -367,7 +376,7 @@ def test_daily_endpoint_queries_do_not_grow_with_items(settings, seeded_db, monk
             "title": "perf",
             "markdown": "# x",
             "created_at": 0,
-            "payload": __import__("json").dumps(payload),
+            "payload": json.dumps(payload),
         },
     )
 

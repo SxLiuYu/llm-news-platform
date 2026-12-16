@@ -187,7 +187,10 @@ def test_probe_reads_robots_fresh_and_skips_the_cache(settings, monkeypatch):
 
     # Seed the cache with a permissive copy of the same host's robots.txt.
     origin = BASE.rsplit("/", 1)[0]
-    robots._cache_put(origin, __import__("time").time(), "User-agent: *\nAllow: /")
+    allow = result(BASE + "/robots.txt", body=b"User-agent: *\nAllow: /", content_type="text/plain")
+    monkeypatch.setattr(robots, "safe_get", lambda url, **kwargs: allow)
+    robots.robots_text(origin, settings)
+    robots.reset_stats()  # the seed is not what this test measures
 
     data = probe(BASE + "/", settings)
     assert data["robots"] == "disallow", "probe must see the fresh robots.txt, not the cached allow"

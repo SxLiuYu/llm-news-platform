@@ -863,7 +863,6 @@ function TimelinePage() {
   );
 }
 
-/** 模型: Hugging Face's newest releases and its hottest models. */
 /** Vertical model timeline for the 模型 page: today at the top, older below.
  *  The 时间线 board shows one flat list; this groups the same feed by day and
  *  draws a continuous rail, so "what shipped when" reads top-down. */
@@ -884,7 +883,7 @@ function ModelTimelineCard({ days = 60 }: { days?: number }) {
         note={`今天在最上方，向下回溯近 ${timeline.data?.days ?? days} 天 · 共 ${timeline.data?.count ?? 0} 条`}
       />
       <ol className="model-axis">
-        {groups.map(([date, entries], index) => {
+        {groups.map(([date, entries]) => {
           const isToday = date === today;
           return (
             <li className="model-axis-day" key={date}>
@@ -951,7 +950,6 @@ function ModelTimelineCard({ days = 60 }: { days?: number }) {
                   );
                 })}
               </ul>
-              {index === groups.length - 1 && <span className="model-axis-end" aria-hidden />}
             </li>
           );
         })}
@@ -973,6 +971,7 @@ function ModelTimelineCard({ days = 60 }: { days?: number }) {
   );
 }
 
+/** 模型: Hugging Face's newest releases and its hottest models. */
 function ModelsBoardPage() {
   const board = useApi<ModelsBoard>("/api/insights/hf-models");
   const [tab, setTab] = useState<"fresh" | "trending">("fresh");

@@ -7,6 +7,9 @@ All notable changes are documented here. Format follows
 
 ### Added
 
+- 模型页新增「模型发布年表」：最上方是今天，向下回溯历史，每天一个节点并沿
+  一条竖轴串起来；每条是译文标题、两行摘要、来源与收藏按钮。数据复用
+  `/api/insights/timeline`，不另建数据源，筛选、去重与翻译规则与其他列表一致。
 - The robots.txt cache reports its own health: `robots.cache_stats()` returns
   hits, misses, evictions, entries, the bound and the hit rate since process
   start, and `GET /api/health` carries it under `robots_cache`. A worker whose

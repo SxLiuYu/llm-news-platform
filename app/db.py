@@ -115,10 +115,11 @@ def _is_duplicate_column_error(exc: Exception) -> bool:
     """True only for ``ALTER TABLE ADD COLUMN`` on a column that already exists.
 
     SQLite says "duplicate column name: x"; MySQL uses error 1060 (ER_DUP_FIELDNAME).
-    Matching only these keeps other ALTER failures from being recorded as applied.
+    Deliberately narrower than ``_is_duplicate_error``: a duplicate *key* inside a
+    migration is a real failure, not "column already exists".
     """
-    code = getattr(exc, "args", ())
-    if code and code[0] == 1060:
+    args = getattr(exc, "args", ())
+    if args and args[0] == 1060:
         return True
     return "duplicate column" in str(exc).lower()
 

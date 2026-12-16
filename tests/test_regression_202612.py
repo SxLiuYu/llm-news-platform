@@ -6,14 +6,14 @@ Coverage:
 - `Database.insert(ignore_duplicate=True)` is idempotent on a repeated key while
   NOT NULL / CHECK violations still raise
 - robots cache stays bounded and reports hit/miss/eviction counters, exposed on /api/health
+- insert failures that are not duplicate keys (NOT NULL / CHECK / duplicate entry) still raise
+- prompt version covers the input template, and the message body stays inside its budget
 - since parameter parsing handles seconds/milliseconds
-- daily payload batches scored types, and the daily endpoint's query count does not grow with items
+- daily payload batches scored types, and its generation query count does not grow with items
 - the OpenAPI spec lists every MCP tool and those documented paths are callable
 """
 
 from __future__ import annotations
-
-import json
 
 from app.db import init_database
 from app.pipeline.seed import seed_demo
@@ -21,6 +21,17 @@ from app.query import _parse_since
 from app.scoring import rubric, score
 from app.util import now_ms
 from tests.conftest import make_settings
+
+
+def _stub_robots_fetch(monkeypatch) -> None:
+    """Keep the robots cache tests offline: robots.txt is always a 404."""
+    from app import robots
+    from app.fetch import FetchResult
+
+    def fake_get(url, **kwargs):
+        return FetchResult(url=url, status=404, headers={"content-type": "text/plain"}, body=b"")
+
+    monkeypatch.setattr(robots, "safe_get", fake_get)
 
 
 def test_prompt_version_upgrade_triggers_rescore(tmp_path):
@@ -68,10 +79,11 @@ def test_demo_scoring_uses_distinct_run_ids(tmp_path):
     assert len(run_ids_after) == 2, "second run should create a distinct run_id"
 
 
-def test_robots_cache_stays_bounded(settings):
+def test_robots_cache_stays_bounded(settings, monkeypatch):
     """The robots cache evicts old entries when it exceeds its configured bound."""
     from app import robots
 
+    _stub_robots_fetch(monkeypatch)
     robots.clear_cache()
     robots.reset_stats()
     bound = robots.cache_stats()["max_entries"]
@@ -188,6 +200,7 @@ def test_robots_cache_stats_track_hits_misses_and_ttl(settings, monkeypatch):
 
     from app import robots
 
+    _stub_robots_fetch(monkeypatch)
     clock = [1_000_000.0]
     monkeypatch.setattr(robots, "time", SimpleNamespace(time=lambda: clock[0]))
     robots.clear_cache()
@@ -212,10 +225,11 @@ def test_robots_cache_stats_track_hits_misses_and_ttl(settings, monkeypatch):
     robots.reset_stats()
 
 
-def test_robots_cache_stats_count_evictions(settings):
+def test_robots_cache_stats_count_evictions(settings, monkeypatch):
     """Evictions are counted, so a cache that is too small is visible."""
     from app import robots
 
+    _stub_robots_fetch(monkeypatch)
     robots.clear_cache()
     robots.reset_stats()
     for i in range(robots.CACHE_MAX + 3):
@@ -228,13 +242,14 @@ def test_robots_cache_stats_count_evictions(settings):
     robots.reset_stats()
 
 
-def test_health_reports_robots_cache_stats(settings, seeded_db):
+def test_health_reports_robots_cache_stats(settings, seeded_db, monkeypatch):
     """GET /api/health carries the robots cache counters."""
     from fastapi.testclient import TestClient
 
     from app import robots
     from app.api import create_app
 
+    _stub_robots_fetch(monkeypatch)
     robots.clear_cache()
     robots.reset_stats()
     robots.robots_text("https://health.example", settings)
@@ -348,52 +363,38 @@ def test_build_messages_truncates_to_the_template_budget():
     assert len(body) == rubric.MATERIAL_BODY_CHARS
 
 
-def test_daily_endpoint_queries_do_not_grow_with_items(settings, seeded_db, monkeypatch):
-    """A latency regression guard: /api/daily must not do per-item queries.
+def test_daily_generation_queries_do_not_grow_with_items(tmp_path, monkeypatch):
+    """A latency regression guard: building the daily payload must not do per-item queries.
 
-    Wall-clock P95 depends on the machine, so this pins the query COUNT instead
-    -- the shape that made the daily payload slow before the batch fix. Use
-    scripts/bench-daily.py for the actual millisecond budget.
+    ``GET /api/daily`` serves one stored payload; the N+1 that made daily slow
+    lived in ``build_daily_payload``, so this counts queries on the generation
+    path. Wall-clock P95 depends on the machine; use scripts/bench-daily.py for
+    the millisecond budget on both paths.
     """
-    from fastapi.testclient import TestClient
+    from app.scoring import daily
 
-    from app.api import create_app
-
-    # a daily payload is what /api/daily reads; build one from the seeded signals
-    ids = [row["signal_id"] for row in seeded_db.query("SELECT signal_id FROM signals LIMIT 20")]
-    payload = {
-        "date": "2026-12-15",
-        "hot": [{"id": sid, "heat": 3.0} for sid in ids[:10]],
-        "top": [{"id": sid, "score": 70, "why": "x", "sources": []} for sid in ids],
-        "keywords": [{"term": "model", "heat": 5, "delta": 1}],
-    }
-    seeded_db.insert(
-        "briefs",
-        {
-            "brief_id": "perf-daily",
-            "kind": "daily",
-            "day": "2026-12-15",
-            "title": "perf",
-            "markdown": "# x",
-            "created_at": 0,
-            "payload": json.dumps(payload),
-        },
-    )
+    settings = make_settings(tmp_path, demo_mode=True)
+    db = init_database(settings)
+    seed_demo(db, settings, refresh_signals=True, force_sources=True)
+    score.score_pending(db, settings, limit=20)
 
     statements: list[str] = []
-    original_query = seeded_db.query
+    original_query = db.query
 
     def counting_query(sql, *args):
         statements.append(sql)
         return original_query(sql, *args)
 
-    monkeypatch.setattr(seeded_db, "query", counting_query)
-    client = TestClient(create_app(settings, database=seeded_db))
-    response = client.get("/api/daily")
-    assert response.status_code == 200, response.text
-    # brief lookup + at most one batched signal_scores/signals read; a per-item
-    # query would push this into the tens for a seeded database
-    assert len(statements) <= 6, f"/api/daily issued {len(statements)} queries:\n" + "\n".join(statements)
+    monkeypatch.setattr(db, "query", counting_query)
+    now = now_ms()
+    payload = daily.build_daily_payload(db, settings, now - 86_400_000, now)
+    assert payload["top"], "the generation path must actually read scored signals"
+    signal_score_queries = [sql for sql in statements if "signal_scores" in sql]
+    assert len(signal_score_queries) == 1, (
+        "scored types must be read in one batch, not per signal; got "
+        f"{len(signal_score_queries)} queries"
+    )
+    assert len(statements) <= 60, f"daily generation issued {len(statements)} queries"
 
 
 def test_openapi_lists_every_mcp_tool(settings, seeded_db):

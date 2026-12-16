@@ -1687,8 +1687,14 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             code = getattr(exc, "code", "save_failed")
             raise HTTPException(status_code=400, detail={"error": code, "message": str(exc)}) from exc
 
-    @app.post("/mcp")
-    async def mcp(request: Request) -> Response:
+    async def _mcp_jsonrpc(request: Request, tool: str | None = None) -> Response:
+        """Shared handler for POST /mcp and the per-tool /mcp/tools/<name> paths.
+
+        Threat model: both expose the same read-only JSON-RPC surface (no write
+        tools, no auth change); the path segment only fills ``params.name`` when
+        the caller omitted it. An unknown tool is still rejected by
+        ``handle_payload``, not by routing.
+        """
         try:
             payload = await request.json()
         except ValueError:
@@ -1696,29 +1702,23 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                 {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}},
                 status_code=400,
             )
+        if tool is not None and isinstance(payload, dict) and isinstance(payload.get("params"), dict):
+            payload["params"].setdefault("name", tool)
         result = handle_payload(payload, db, settings)
         if result is None:
             return Response(status_code=202)
         return JSONResponse(result)
+
+    @app.post("/mcp")
+    async def mcp(request: Request) -> Response:
+        return await _mcp_jsonrpc(request)
 
     # The OpenAPI fragment documents one path per MCP tool. They are real
     # endpoints, not just documentation: same JSON-RPC body as /mcp, with the
     # tool name filled in from the path when the caller leaves it out.
     @app.post("/mcp/tools/{tool}", include_in_schema=False)
     async def mcp_tool(tool: str, request: Request) -> Response:
-        try:
-            payload = await request.json()
-        except ValueError:
-            return JSONResponse(
-                {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}},
-                status_code=400,
-            )
-        if isinstance(payload, dict) and isinstance(payload.get("params"), dict):
-            payload["params"].setdefault("name", tool)
-        result = handle_payload(payload, db, settings)
-        if result is None:
-            return Response(status_code=202)
-        return JSONResponse(result)
+        return await _mcp_jsonrpc(request, tool)
 
     # Serve the built workbench from the same origin as /api, so its write
     # endpoints work without a proxy (the site dir only hosts the workbench).

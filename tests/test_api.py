@@ -170,3 +170,21 @@ def test_mcp_http_protocol(client):
 
     notification = client.post("/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"})
     assert notification.status_code == 202
+
+
+def test_mcp_tool_paths_are_read_only_jsonrpc(client):
+    """The per-tool paths expose the same read-only JSON-RPC surface as /mcp."""
+    called = client.post(
+        "/mcp/tools/stats",
+        json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"arguments": {}}},
+    )
+    assert called.status_code == 200
+    assert called.json()["id"] == 1
+    assert "result" in called.json()
+    # a write method is still rejected; routing does not widen the tool surface
+    bad = client.post(
+        "/mcp/tools/not_a_tool",
+        json={"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"arguments": {}}},
+    )
+    assert bad.json()["error"]["code"] == -32602
+    assert bad.json()["id"] == 2

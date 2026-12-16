@@ -92,7 +92,8 @@ send_daily（可选）
 - MCP：`search_signals`、`get_signal`、`stats` 等 10 个只读工具。
 - 输出原则：标题 + 摘要 + 链接 + 元数据；不返回全文；检索默认 compact（摘要截断）。
 - MCP 通过 stdio 或 `POST /mcp` 提供同一套 JSON-RPC；`initialize` / `tools/list` /
-  `tools/call` / `ping` 已实现，通知消息返回 202。
+  `tools/call` / `ping` 已实现，通知消息返回 202。生成 OpenAPI 时每个工具还对应一条
+  `POST /mcp/tools/{tool}` 路径，请求体与 `/mcp` 相同，缺少 `params.name` 时由路径补上。
 
 设计稿里的 Provider 抽象（本地 / 远程托管 API）目前只实现了本地 Provider；
 远程 Provider 与 API Key 配额是后续工作。

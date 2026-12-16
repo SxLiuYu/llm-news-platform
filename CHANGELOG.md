@@ -10,10 +10,16 @@ All notable changes are documented here. Format follows
 - 模型页新增「模型发布年表」：最上方是今天，向下回溯历史，每天一个节点并沿
   一条竖轴串起来；每条是译文标题、两行摘要、来源与收藏按钮。数据复用
   `/api/insights/timeline`，不另建数据源，筛选、去重与翻译规则与其他列表一致。
+  HF 条目会从模型卡 README 取第一段介绍作为摘要（按仓库缓存，跳过 front matter、
+  徽章、HTML 与标题）。
+- MCP 文档与入口补齐：OpenAPI 中列出的 `POST /mcp/tools/{tool}` 现在是真实端点
+  （与 `/mcp` 同一套只读 JSON-RPC，路径补全 `params.name`）；`mcp_typescript()`
+  从同一份工具定义生成 `web/src/lib/mcpTools.generated.ts`，由
+  `scripts/gen-mcp-types.py` 更新，漂移会挂测试。
 - The robots.txt cache reports its own health: `robots.cache_stats()` returns
   hits, misses, evictions, entries, the bound and the hit rate since process
   start, and `GET /api/health` carries it under `robots_cache`. A worker whose
-  hit rate stays low now shows that its TTL or `_CACHE_MAX` is too small for
+  hit rate stays low now shows that its TTL or `CACHE_MAX` is too small for
   the number of hosts it visits, without adding a metrics stack. Counters are
   per process, so each API and worker instance reports its own.
 - 数据看板改为四个子页：模型能力、开源生态、融资数据、产品榜单。模型能力读

@@ -30,12 +30,7 @@ from app.config import get_settings  # noqa: E402
 from app.db import init_database  # noqa: E402
 
 
-def bench(db_url: str, runs: int, warmup: int) -> dict[str, float]:
-    if db_url:
-        os.environ["DB_URL"] = db_url
-        get_settings.cache_clear()
-    settings = get_settings()
-    db = init_database(settings)
+def bench(db, settings, runs: int, warmup: int) -> dict[str, float]:
     client = TestClient(create_app(settings, database=db))
     for _ in range(warmup):
         client.get("/api/daily")
@@ -92,9 +87,13 @@ def main() -> int:
     parser.add_argument("--warmup", type=int, default=5, help="untimed warm-up requests")
     parser.add_argument("--target", type=float, default=500.0, help="P95 budget in ms (default 500)")
     args = parser.parse_args()
-    result = bench(args.db or get_settings().db_url, args.n, args.warmup)
+    if args.db:
+        os.environ["DB_URL"] = args.db
+        get_settings.cache_clear()
     settings = get_settings()
-    generation = bench_generation(init_database(settings), settings, args.n, args.warmup)
+    db = init_database(settings)
+    result = bench(db, settings, args.n, args.warmup)
+    generation = bench_generation(db, settings, args.n, args.warmup)
     print(
         f"GET /api/daily: status={result['status']} runs={result['runs']} "
         f"p50={result['p50_ms']}ms p95={result['p95_ms']}ms max={result['max_ms']}ms"

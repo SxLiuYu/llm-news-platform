@@ -90,6 +90,11 @@ def _fake_hf(monkeypatch, created: str) -> None:
 
     def fake_urlopen(request, timeout=20):
         url = getattr(request, "full_url", str(request))
+        if url.endswith("/raw/main/README.md"):
+            return FakeResponse(
+                b"---\nlicense: mit\n---\n# FakeModel-1\n\n"
+                b"A small fake model used to test the release timeline.\n"
+            )
         if "huggingface.co" in url:
             return FakeResponse(json.dumps(payload).encode())
         raise OSError("unexpected network call in test")
@@ -260,8 +265,9 @@ def test_timeline_summaries_limit_and_noise(tmp_path: Path, monkeypatch):
 
     hf_items = [item for item in full["items"] if item["kind"] == "hf"]
     assert hf_items
-    assert set(hf_items[0]) == {"date", "title", "url", "source", "kind", "detail"}
+    assert set(hf_items[0]) == {"date", "title", "url", "source", "kind", "detail", "summary"}
     assert "GPT" not in hf_items[0]["detail"]
+    assert hf_items[0]["summary"] == "A small fake model used to test the release timeline."
 
     limited = client.get("/api/insights/timeline?limit=2").json()
     assert len(limited["items"]) == 2

@@ -16,7 +16,6 @@ from typing import Any
 from ..config import ROOT
 from ..util import load_json, word_in
 
-
 # Chinese display labels for the taxonomy topics. Product, company and model
 # names are never translated; only the topic captions shown in the UI are.
 TOPIC_LABELS_ZH = {

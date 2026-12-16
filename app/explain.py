@@ -538,7 +538,7 @@ def build_event_cards(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ``entities``, ``topics``. The returned cards keep every member article in
     ``sources`` so the conclusion is always traceable.
     """
-    from .scoring.heat import same_event, similarity
+    from .scoring.heat import similarity
 
     groups: list[list[dict[str, Any]]] = []
     for item in items:

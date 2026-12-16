@@ -274,7 +274,7 @@ def fetch_products(
         "generatedAt": _now_iso(),
         "groups": [
             {"key": key, "label": label, "provider": provider, "updatedAt": group["updatedAt"], "error": group["error"], "count": len(group["items"])}
-            for (key, label, provider), group in zip(GROUPS, groups)
+            for (key, label, provider), group in zip(GROUPS, groups, strict=False)
         ],
         "products": items,
         "error": "" if items else "; ".join(group["error"] for group in groups if group["error"]),

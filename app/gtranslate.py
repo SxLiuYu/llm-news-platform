@@ -191,7 +191,7 @@ def _request(
         return None
     if not isinstance(data, list) or len(data) != len(network):
         return None
-    for (index, source, masked, terms), item in zip(network, data, strict=False):
+    for (index, source, _masked, terms), item in zip(network, data, strict=False):
         raw = ""
         if isinstance(item, list) and item and isinstance(item[0], str):
             raw = item[0]

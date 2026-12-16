@@ -185,7 +185,7 @@ def cache_stats() -> dict[str, int | float]:
 
 
 def reset_stats() -> None:
-    """Zero the counters (used by tests and long-lived diagnostic runs)."""
+    """Zero the counters. Tests call this between cases; nothing in the server does."""
     for key in _STATS:
         _STATS[key] = 0
 
